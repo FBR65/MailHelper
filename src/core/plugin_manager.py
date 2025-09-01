@@ -1,0 +1,250 @@
+"""
+Plugin Manager for MailHelper
+"""
+
+import logging
+import importlib
+import importlib.util
+import inspect
+import sys
+from pathlib import Path
+from typing import Dict, List, Any, Optional, Type, Callable
+from dataclasses import dataclass, field
+from abc import ABC, abstractmethod
+
+from .exceptions import PluginError
+from .logging_config import get_logger
+
+logger = get_logger("plugins")
+
+
+@dataclass
+class PluginInfo:
+    """Information about a plugin"""
+
+    name: str
+    version: str
+    description: str
+    author: str
+    dependencies: List[str] = field(default_factory=list)
+    entry_point: Optional[str] = None
+    config_schema: Optional[Dict[str, Any]] = None
+    enabled: bool = True
+    priority: int = 0  # Higher number = higher priority
+
+
+@dataclass
+class PluginConfig:
+    """Configuration for a plugin"""
+
+    enabled: bool = True
+    settings: Dict[str, Any] = field(default_factory=dict)
+    priority: int = 0
+
+
+class BasePlugin(ABC):
+    """Base class for all MailHelper plugins"""
+
+    def __init__(self, config: Optional[Dict[str, Any]] = None):
+        self.config = config or {}
+        self.name = self.__class__.__name__
+        self.enabled = True
+
+    @abstractmethod
+    def initialize(self) -> bool:
+        """Initialize the plugin. Return True if successful."""
+        pass
+
+    @abstractmethod
+    def execute(self, *args, **kwargs) -> Any:
+        """Execute the plugin's main functionality."""
+        pass
+
+    def cleanup(self) -> None:
+        """Cleanup resources when plugin is disabled."""
+        pass
+
+    def get_info(self) -> PluginInfo:
+        """Get plugin information."""
+        return PluginInfo(
+            name=self.name,
+            version="1.0.0",
+            description="Base plugin",
+            author="Unknown",
+        )
+
+
+class PluginManager:
+    """Manages plugin loading, execution, and lifecycle"""
+
+    def __init__(self, plugin_dir: Optional[Path] = None):
+        self.plugin_dir = plugin_dir or Path(__file__).parent.parent / "plugins"
+        self.plugins: Dict[str, BasePlugin] = {}
+        self.plugin_configs: Dict[str, PluginConfig] = {}
+        self.plugin_info: Dict[str, PluginInfo] = {}
+        self.hooks: Dict[str, List[Callable]] = {}
+
+        # Ensure plugin directory exists
+        self.plugin_dir.mkdir(parents=True, exist_ok=True)
+
+        # Load plugins
+        self._load_plugins()
+
+    def _load_plugins(self) -> None:
+        """Load all plugins from the plugin directory"""
+        logger.info(f"Loading plugins from {self.plugin_dir}")
+
+        if not self.plugin_dir.exists():
+            logger.warning(f"Plugin directory {self.plugin_dir} does not exist")
+            return
+
+        # Load Python files as plugins
+        for plugin_file in self.plugin_dir.glob("*.py"):
+            if plugin_file.name.startswith("__"):
+                continue
+
+            try:
+                self._load_plugin_from_file(plugin_file)
+            except Exception as e:
+                logger.error(f"Failed to load plugin {plugin_file}: {str(e)}")
+
+    def _load_plugin_from_file(self, plugin_file: Path) -> None:
+        """Load a plugin from a Python file"""
+        module_name = plugin_file.stem
+        spec = importlib.util.spec_from_file_location(module_name, plugin_file)
+        if spec is None or spec.loader is None:
+            raise PluginError(f"Cannot load plugin from {plugin_file}")
+
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[module_name] = module
+        spec.loader.exec_module(module)
+
+        # Find plugin classes
+        for name, obj in inspect.getmembers(module):
+            if (
+                inspect.isclass(obj)
+                and issubclass(obj, BasePlugin)
+                and obj != BasePlugin
+            ):
+                # Create plugin instance
+                plugin_instance = obj()
+                plugin_name = plugin_instance.name
+
+                # Store plugin
+                self.plugins[plugin_name] = plugin_instance
+                self.plugin_info[plugin_name] = plugin_instance.get_info()
+
+                logger.info(f"Loaded plugin: {plugin_name}")
+
+                # Initialize plugin
+                try:
+                    if plugin_instance.initialize():
+                        logger.info(f"Initialized plugin: {plugin_name}")
+                    else:
+                        logger.warning(f"Failed to initialize plugin: {plugin_name}")
+                        del self.plugins[plugin_name]
+                        del self.plugin_info[plugin_name]
+                except Exception as e:
+                    logger.error(f"Error initializing plugin {plugin_name}: {str(e)}")
+                    del self.plugins[plugin_name]
+                    del self.plugin_info[plugin_name]
+
+    def register_hook(self, hook_name: str, callback: Callable) -> None:
+        """Register a callback for a specific hook"""
+        if hook_name not in self.hooks:
+            self.hooks[hook_name] = []
+        self.hooks[hook_name].append(callback)
+
+    def execute_hook(self, hook_name: str, *args, **kwargs) -> List[Any]:
+        """Execute all callbacks for a specific hook"""
+        results = []
+        if hook_name in self.hooks:
+            for callback in self.hooks[hook_name]:
+                try:
+                    result = callback(*args, **kwargs)
+                    results.append(result)
+                except Exception as e:
+                    logger.error(f"Error executing hook {hook_name}: {str(e)}")
+        return results
+
+    def get_plugin(self, name: str) -> Optional[BasePlugin]:
+        """Get a plugin by name"""
+        return self.plugins.get(name)
+
+    def get_plugins(self) -> Dict[str, BasePlugin]:
+        """Get all loaded plugins"""
+        return self.plugins.copy()
+
+    def enable_plugin(self, name: str) -> bool:
+        """Enable a plugin"""
+        if name in self.plugins:
+            self.plugins[name].enabled = True
+            return True
+        return False
+
+    def disable_plugin(self, name: str) -> bool:
+        """Disable a plugin"""
+        if name in self.plugins:
+            try:
+                self.plugins[name].cleanup()
+                self.plugins[name].enabled = False
+                return True
+            except Exception as e:
+                logger.error(f"Error disabling plugin {name}: {str(e)}")
+                return False
+        return False
+
+    def reload_plugin(self, name: str) -> bool:
+        """Reload a plugin"""
+        if name in self.plugins:
+            # Disable current plugin
+            self.disable_plugin(name)
+
+            # Remove from loaded plugins
+            del self.plugins[name]
+            if name in self.plugin_info:
+                del self.plugin_info[name]
+
+            # Reload from file
+            plugin_file = self.plugin_dir / f"{name}.py"
+            if plugin_file.exists():
+                try:
+                    self._load_plugin_from_file(plugin_file)
+                    return True
+                except Exception as e:
+                    logger.error(f"Failed to reload plugin {name}: {str(e)}")
+                    return False
+
+        return False
+
+    def get_plugin_info(self, name: str) -> Optional[PluginInfo]:
+        """Get plugin information"""
+        return self.plugin_info.get(name)
+
+    def list_plugins(self) -> List[Dict[str, Any]]:
+        """List all plugins with their status"""
+        plugin_list = []
+        for name, plugin in self.plugins.items():
+            info = self.plugin_info.get(
+                name, PluginInfo(name, "1.0.0", "Unknown", "Unknown")
+            )
+            plugin_list.append(
+                {
+                    "name": name,
+                    "version": info.version,
+                    "description": info.description,
+                    "author": info.author,
+                    "enabled": plugin.enabled,
+                    "priority": info.priority,
+                }
+            )
+        return plugin_list
+
+    def cleanup(self) -> None:
+        """Cleanup all plugins"""
+        logger.info("Cleaning up plugins")
+        for name, plugin in self.plugins.items():
+            try:
+                plugin.cleanup()
+            except Exception as e:
+                logger.error(f"Error cleaning up plugin {name}: {str(e)}")

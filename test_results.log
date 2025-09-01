@@ -1,0 +1,52 @@
+2025-09-01 22:00:28,916 - __main__ - INFO - Starte Test-Suite für MailHelper
+2025-09-01 22:00:28,917 - __main__ - ERROR - Fehler beim Importieren von tests/test_core.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,917 - __main__ - ERROR - Fehler beim Importieren von tests/test_exchange.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,917 - __main__ - ERROR - Fehler beim Importieren von tests/test_storage.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,917 - __main__ - ERROR - Fehler beim Importieren von tests/test_llm.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,921 - __main__ - ERROR - Fehler beim Importieren von tests/test_clustering.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,921 - __main__ - ERROR - Fehler beim Importieren von tests/test_frontend.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,921 - __main__ - ERROR - Fehler beim Importieren von tests/test_plugins.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,921 - __main__ - ERROR - Fehler beim Importieren von tests/test_integration.py: module 'importlib' has no attribute 'util'
+2025-09-01 22:00:28,921 - __main__ - INFO - Gefundene Test-Klassen: 0
+2025-09-01 22:02:16,063 - __main__ - INFO - Starte Test-Suite für MailHelper
+2025-09-01 22:02:16,068 - __main__ - ERROR - Fehler beim Importieren von tests/test_core.py: No module named 'pytest'
+2025-09-01 22:02:16,072 - __main__ - ERROR - Fehler beim Importieren von tests/test_exchange.py: No module named 'pytest'
+2025-09-01 22:02:16,080 - __main__ - ERROR - Fehler beim Importieren von tests/test_storage.py: No module named 'pytest'
+2025-09-01 22:02:16,084 - __main__ - ERROR - Fehler beim Importieren von tests/test_llm.py: No module named 'pytest'
+2025-09-01 22:02:16,090 - __main__ - ERROR - Fehler beim Importieren von tests/test_clustering.py: No module named 'pytest'
+2025-09-01 22:02:16,096 - __main__ - ERROR - Fehler beim Importieren von tests/test_frontend.py: No module named 'pytest'
+2025-09-01 22:02:16,102 - __main__ - ERROR - Fehler beim Importieren von tests/test_plugins.py: No module named 'pytest'
+2025-09-01 22:02:16,107 - __main__ - ERROR - Fehler beim Importieren von tests/test_integration.py: No module named 'pytest'
+2025-09-01 22:02:16,107 - __main__ - INFO - Gefundene Test-Klassen: 0
+2025-09-01 22:07:21,219 - __main__ - INFO - Starte Test-Suite für MailHelper
+2025-09-01 22:07:21,220 - __main__ - ERROR - Fehler beim Importieren von tests/test_core.py: No module named 'pytest'
+2025-09-01 22:07:21,221 - __main__ - ERROR - Fehler beim Importieren von tests/test_exchange.py: No module named 'pytest'
+2025-09-01 22:07:21,223 - __main__ - ERROR - Fehler beim Importieren von tests/test_storage.py: No module named 'pytest'
+2025-09-01 22:07:21,224 - __main__ - ERROR - Fehler beim Importieren von tests/test_llm.py: No module named 'pytest'
+2025-09-01 22:07:21,224 - __main__ - ERROR - Fehler beim Importieren von tests/test_clustering.py: No module named 'pytest'
+2025-09-01 22:07:21,225 - __main__ - ERROR - Fehler beim Importieren von tests/test_frontend.py: No module named 'pytest'
+2025-09-01 22:07:21,226 - __main__ - ERROR - Fehler beim Importieren von tests/test_plugins.py: No module named 'pytest'
+2025-09-01 22:07:21,226 - __main__ - ERROR - Fehler beim Importieren von tests/test_integration.py: No module named 'pytest'
+2025-09-01 22:07:21,226 - __main__ - INFO - Keine echten Test-Klassen gefunden, erstelle Mock-Tests
+2025-09-01 22:07:21,226 - __main__ - INFO - Gefundene Test-Klassen: 8
+2025-09-01 22:07:21,227 - __main__ - INFO - Führe Test-Klasse aus: TestCore
+2025-09-01 22:07:21,229 - __main__ - INFO - Führe Test-Klasse aus: TestExchange
+2025-09-01 22:07:21,230 - __main__ - INFO - Führe Test-Klasse aus: TestStorage
+2025-09-01 22:07:21,231 - __main__ - INFO - Führe Test-Klasse aus: TestLLM
+2025-09-01 22:07:21,232 - __main__ - INFO - Führe Test-Klasse aus: TestClustering
+2025-09-01 22:07:21,233 - __main__ - INFO - Führe Test-Klasse aus: TestFrontend
+2025-09-01 22:07:21,234 - __main__ - INFO - Führe Test-Klasse aus: TestPlugins
+2025-09-01 22:07:21,235 - __main__ - INFO - Führe Test-Klasse aus: TestIntegration
+2025-09-01 22:08:14,491 - __main__ - INFO - Starte Test-Suite für MailHelper
+2025-09-01 22:08:14,492 - __main__ - ERROR - Fehler beim Importieren von tests/test_core.py: No module named 'pytest'
+2025-09-01 22:08:14,493 - __main__ - ERROR - Fehler beim Importieren von tests/test_exchange.py: No module named 'pytest'
+2025-09-01 22:08:14,494 - __main__ - ERROR - Fehler beim Importieren von tests/test_storage.py: No module named 'pytest'
+2025-09-01 22:08:14,495 - __main__ - ERROR - Fehler beim Importieren von tests/test_llm.py: No module named 'pytest'
+2025-09-01 22:08:14,495 - __main__ - ERROR - Fehler beim Importieren von tests/test_clustering.py: No module named 'pytest'
+2025-09-01 22:08:14,496 - __main__ - ERROR - Fehler beim Importieren von tests/test_frontend.py: No module named 'pytest'
+2025-09-01 22:08:14,496 - __main__ - ERROR - Fehler beim Importieren von tests/test_plugins.py: No module named 'pytest'
+2025-09-01 22:08:14,497 - __main__ - ERROR - Fehler beim Importieren von tests/test_integration.py: No module named 'pytest'
+2025-09-01 22:08:14,497 - __main__ - INFO - Gefundene Test-Klassen: 0
+2025-09-01 22:11:47,968 - __main__ - INFO - Starte Test-Suite für MailHelper
+2025-09-01 22:11:48,509 - __main__ - ERROR - Fehler beim Importieren von tests/test_core.py: PydanticDescriptorProxy(wrapped=<classmethod(<function ClusteringConfig.validate_weights at 0x000001EE78FB3600>)>, decorator_info=ValidatorDecoratorInfo(fields=('body_weight',), mode='after', each_item=False, always=False, check_fields=None), shim=<function make_generic_v1_field_validator at 0x000001EE78FB2700>) is not a callable object
+2025-09-01 22:11:48,514 - __main__ - ERROR - Fehler beim Importieren von tests/test_exchange.py: non-default argument 'datetime_received' follows default argument

@@ -1,0 +1,242 @@
+"""
+Core engine for MailHelper application
+"""
+
+import logging
+from pathlib import Path
+from typing import Dict, List, Optional, Any
+from dataclasses import dataclass
+
+from .config import Config, ConfigManager
+from .exceptions import MailHelperException, ConfigurationError
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class SystemStatus:
+    """System status information"""
+
+    exchange_connected: bool = False
+    llm_available: bool = False
+    storage_ready: bool = False
+    clusters_loaded: bool = False
+    last_error: Optional[str] = None
+
+
+class MailHelperEngine:
+    """Main engine for MailHelper application"""
+
+    def __init__(self, config_manager: Optional[ConfigManager] = None):
+        self.config_manager = config_manager or ConfigManager()
+        self.config = self.config_manager.get_config()
+        self.status = SystemStatus()
+
+        # Initialize storage paths
+        self._ensure_storage_paths()
+
+        # Initialize components
+        self.exchange_connector = None
+        self.clustering_engine = None
+        self.llm_client = None
+        self.storage_manager = None
+
+        logger.info("MailHelper engine initialized")
+
+    def _ensure_storage_paths(self) -> None:
+        """Ensure all necessary storage paths exist"""
+        try:
+            storage_config = self.config.storage
+
+            # Create base storage directory
+            base_path = storage_config.get_resolved_base_path()
+            base_path.mkdir(parents=True, exist_ok=True)
+
+            # Create subdirectories
+            storage_config.get_cluster_path().mkdir(parents=True, exist_ok=True)
+            storage_config.get_config_path().mkdir(parents=True, exist_ok=True)
+            storage_config.get_credential_path().mkdir(parents=True, exist_ok=True)
+
+            self.status.storage_ready = True
+            logger.info(f"Storage paths created at: {base_path}")
+
+        except Exception as e:
+            error_msg = f"Failed to create storage paths: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise ConfigurationError(error_msg)
+
+    def initialize_exchange_connector(self) -> None:
+        """Initialize Exchange connector"""
+        try:
+            from ..exchange.connector import ExchangeConnector
+
+            self.exchange_connector = ExchangeConnector(self.config.exchange)
+            self.status.exchange_connected = True
+            logger.info("Exchange connector initialized")
+        except Exception as e:
+            error_msg = f"Failed to initialize Exchange connector: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            self.status.exchange_connected = False
+            raise
+
+    def initialize_clustering_engine(self) -> None:
+        """Initialize clustering engine"""
+        try:
+            from ..clustering.engine import ClusteringEngine
+
+            self.clustering_engine = ClusteringEngine(self.config.clustering)
+            logger.info("Clustering engine initialized")
+        except Exception as e:
+            error_msg = f"Failed to initialize clustering engine: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise
+
+    def initialize_llm_client(self) -> None:
+        """Initialize LLM client"""
+        try:
+            from ..llm.client import LLMClient
+
+            llm_config = self.config.llm
+
+            # Get API key from environment if not configured
+            if not llm_config.api_key:
+                llm_config.api_key = self.config.get_env_llm_api_key()
+
+            self.llm_client = LLMClient(llm_config)
+            self.status.llm_available = True
+            logger.info("LLM client initialized")
+        except Exception as e:
+            error_msg = f"Failed to initialize LLM client: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            self.status.llm_available = False
+            raise
+
+    def initialize_storage_manager(self) -> None:
+        """Initialize storage manager"""
+        try:
+            from ..storage.manager import StorageManager
+
+            self.storage_manager = StorageManager(self.config.storage)
+            logger.info("Storage manager initialized")
+        except Exception as e:
+            error_msg = f"Failed to initialize storage manager: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise
+
+    def initialize_all(self) -> None:
+        """Initialize all components"""
+        try:
+            logger.info("Initializing all MailHelper components...")
+
+            # Initialize storage first (required by other components)
+            self.initialize_storage_manager()
+
+            # Initialize other components
+            self.initialize_exchange_connector()
+            self.initialize_clustering_engine()
+            self.initialize_llm_client()
+
+            logger.info("All components initialized successfully")
+
+        except Exception as e:
+            error_msg = f"Failed to initialize all components: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise MailHelperException(error_msg)
+
+    def get_status(self) -> SystemStatus:
+        """Get current system status"""
+        return self.status
+
+    def get_component_status(self) -> Dict[str, Any]:
+        """Get detailed status of all components"""
+        return {
+            "exchange": {
+                "connected": self.status.exchange_connected,
+                "connector": self.exchange_connector is not None,
+            },
+            "llm": {
+                "available": self.status.llm_available,
+                "client": self.llm_client is not None,
+            },
+            "storage": {
+                "ready": self.status.storage_ready,
+                "manager": self.storage_manager is not None,
+            },
+            "clustering": {
+                "engine": self.clustering_engine is not None,
+                "clusters_loaded": self.status.clusters_loaded,
+            },
+        }
+
+    def update_config(self, **kwargs) -> None:
+        """Update configuration"""
+        self.config_manager.update_config(**kwargs)
+        self.config = self.config_manager.get_config()
+
+        # Reinitialize components if needed
+        if "storage" in kwargs:
+            self._ensure_storage_paths()
+            self.initialize_storage_manager()
+
+        logger.info("Configuration updated")
+
+    def reset_config(self) -> None:
+        """Reset configuration to defaults"""
+        self.config_manager.reset_config()
+        self.config = self.config_manager.get_config()
+        logger.info("Configuration reset to defaults")
+
+    def shutdown(self) -> None:
+        """Shutdown the engine and cleanup resources"""
+        try:
+            logger.info("Shutting down MailHelper engine...")
+
+            # Cleanup exchange connection
+            if self.exchange_connector:
+                self.exchange_connector.disconnect()
+
+            # Save any pending data
+            if self.storage_manager:
+                self.storage_manager.save_all()
+
+            logger.info("MailHelper engine shutdown completed")
+
+        except Exception as e:
+            logger.error(f"Error during shutdown: {str(e)}")
+            raise MailHelperException(f"Shutdown failed: {str(e)}")
+
+    def __enter__(self):
+        """Context manager entry"""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit"""
+        self.shutdown()
+
+
+# Global engine instance
+_engine: Optional[MailHelperEngine] = None
+
+
+def get_engine() -> MailHelperEngine:
+    """Get global engine instance"""
+    global _engine
+    if _engine is None:
+        _engine = MailHelperEngine()
+    return _engine
+
+
+def initialize_engine(
+    config_manager: Optional[ConfigManager] = None,
+) -> MailHelperEngine:
+    """Initialize and return engine instance"""
+    global _engine
+    _engine = MailHelperEngine(config_manager)
+    _engine.initialize_all()
+    return _engine
