@@ -57,13 +57,13 @@ class TestCredentialData:
 class TestCredentialManager:
     """Test CredentialManager"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.storage_path = Path(self.temp_dir)
         self.credential_manager = CredentialManager(self.storage_path)
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 
@@ -384,13 +384,13 @@ class TestCredentialManager:
 class TestClusterStorage:
     """Test ClusterStorage"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.storage_path = Path(self.temp_dir)
         self.cluster_storage = ClusterStorage(self.storage_path)
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 
@@ -582,13 +582,13 @@ class TestClusterStorage:
 class TestCacheStorage:
     """Test CacheStorage"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.storage_path = Path(self.temp_dir)
         self.cache_storage = CacheStorage(self.storage_path)
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 
@@ -677,7 +677,7 @@ class TestCacheStorage:
 class TestStorageManager:
     """Test StorageManager"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.storage_path = Path(self.temp_dir)
@@ -694,7 +694,7 @@ class TestStorageManager:
 
         self.storage_manager = StorageManager(self.mock_storage_config)
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 

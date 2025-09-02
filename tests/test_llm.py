@@ -168,7 +168,7 @@ class TestChatMessage:
 class TestLLMClient:
     """Test LLMClient"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.config = LLMConfig(
             provider="ollama",
@@ -422,7 +422,7 @@ class TestPromptTemplate:
 class TestPromptManager:
     """Test PromptManager"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.prompt_manager = PromptManager()
 

@@ -14,13 +14,13 @@ from exchangelib import (
     DELEGATE,
     Message,
     Folder,
-    Item,
-    Attachment,
+    items,
+    attachments,
     Q,
     EWSTimeZone,
 )
 from exchangelib.errors import (
-    AuthenticationError,
+    UnauthorizedError,
     TransportError,
     AutoDiscoverError,
     ErrorInvalidOperation,
@@ -39,7 +39,7 @@ from .models import (
 )
 from ..core.exceptions import (
     ExchangeConnectionError,
-    AuthenticationError,
+    AuthenticationError as CoreAuthenticationError,
     MailProcessingError,
 )
 from ..storage.credentials import CredentialData
@@ -112,10 +112,10 @@ class ExchangeConnector:
                 f"Successfully connected to Exchange server for {self.connection_config.email}"
             )
 
-        except AuthenticationError as e:
+        except UnauthorizedError as e:
             error_msg = f"Authentication failed: {str(e)}"
             logger.error(error_msg)
-            raise AuthenticationError(error_msg)
+            raise CoreAuthenticationError(error_msg)
         except AutoDiscoverError as e:
             error_msg = f"Autodiscover failed: {str(e)}"
             logger.error(error_msg)
@@ -395,7 +395,7 @@ class ExchangeConnector:
             # Add attachments if provided
             if attachments:
                 for attachment_path in attachments:
-                    message.attach(Attachment(name=attachment_path))
+                    message.attach(attachments.FileAttachment(name=attachment_path))
 
             # Send message
             message.send()
@@ -427,7 +427,7 @@ class ExchangeConnector:
             else False,
         )
 
-    def _convert_mail_item(self, item: Item) -> MailItem:
+    def _convert_mail_item(self, item: items.Item) -> MailItem:
         """Convert Exchange item to MailItem"""
         # Parse sender
         sender = EmailAddress(email=item.sender.email_address, name=item.sender.name)

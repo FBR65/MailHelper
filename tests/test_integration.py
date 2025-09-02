@@ -2,14 +2,19 @@
 Integration tests for MailHelper application
 """
 
+import unittest
 import pytest
 import tempfile
 import shutil
+import logging
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock, call
+
+# Logging für Debugging
+logging.basicConfig(level=logging.DEBUG)
+logger = logging.getLogger(__name__)
 from typing import Dict, Any, List
 from datetime import datetime
-
 from src.core.engine import MailHelperEngine, SystemStatus
 from src.core.config import Config, ConfigManager
 from src.core.mail_service import MailService, MailServiceConfig, MailStats
@@ -27,16 +32,16 @@ from src.exchange.models import (
 from src.exchange.connector import ExchangeConnector, ConnectionConfig
 
 
-class TestMailHelperEngineIntegration:
+class TestMailHelperEngineIntegration(unittest.TestCase):
     """Integration tests for MailHelperEngine"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = Path(tempfile.mkdtemp())
         self.config_manager = ConfigManager(self.temp_dir)
         self.engine = MailHelperEngine(self.config_manager)
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         if hasattr(self, "engine"):
             self.engine.shutdown()
@@ -44,15 +49,34 @@ class TestMailHelperEngineIntegration:
 
     def test_engine_initialization(self):
         """Test complete engine initialization"""
-        # Should not raise any exception
-        self.engine.initialize_all()
+        logger = logging.getLogger(__name__)
+        logger.debug("Running test_engine_initialization")
 
-        # Check status
+        try:
+            # Should not raise any exception
+            logger.debug("Calling initialize_all()")
+            self.engine.initialize_all()
+            logger.debug("initialize_all() completed successfully")
+
+            # Check status
+            logger.debug(f"Engine status: {self.engine.get_status()}")
+
+            # Verify all components are initialized
+            self.assertIsNotNone(self.engine.storage_manager)
+            self.assertIsNotNone(self.engine.exchange_connector)
+            self.assertIsNotNone(self.engine.clustering_engine)
+            self.assertIsNotNone(self.engine.llm_client)
+            logger.debug("All components verified successfully")
+
+        except Exception as e:
+            logger.error(f"test_engine_initialization failed: {e}")
+            logger.error(f"Error type: {type(e)}")
+            raise
         status = self.engine.get_status()
-        assert status.storage_ready is True
-        assert status.exchange_connected is False  # Not connected yet
-        assert status.llm_available is False  # Not initialized yet
-        assert status.clusters_loaded is False
+        self.assertTrue(status.storage_ready)
+        self.assertFalse(status.exchange_connected)  # Not connected yet
+        self.assertFalse(status.llm_available)  # Not initialized yet
+        self.assertFalse(status.clusters_loaded)
 
     def test_engine_with_mock_components(self):
         """Test engine initialization with mocked components"""
@@ -113,11 +137,11 @@ class TestMailHelperEngineIntegration:
             # Check component status
             component_status = self.engine.get_component_status()
 
-            assert component_status["storage"]["ready"] is True
-            assert component_status["storage"]["manager"] is not None
-            assert component_status["exchange"]["connector"] is not None
-            assert component_status["llm"]["client"] is not None
-            assert component_status["clustering"]["engine"] is not None
+            self.assertTrue(component_status["storage"]["ready"])
+            self.assertIsNotNone(component_status["storage"]["manager"])
+            self.assertIsNotNone(component_status["exchange"]["connector"])
+            self.assertIsNotNone(component_status["llm"]["client"])
+            self.assertIsNotNone(component_status["clustering"]["engine"])
 
     def test_engine_configuration_update(self):
         """Test engine configuration update"""
@@ -128,9 +152,9 @@ class TestMailHelperEngineIntegration:
 
         # Verify config was updated
         config = self.engine.config
-        assert config.llm.provider == "openai"
-        assert config.llm.model == "gpt-4"
-        assert config.exchange.timeout == 600
+        self.assertEqual(config.llm.provider, "openai")
+        self.assertEqual(config.llm.model, "gpt-4")
+        self.assertEqual(config.exchange.timeout, 600)
 
     def test_engine_configuration_reset(self):
         """Test engine configuration reset"""
@@ -142,7 +166,7 @@ class TestMailHelperEngineIntegration:
 
         # Verify config was reset to defaults
         config = self.engine.config
-        assert config.llm.provider == "ollama"  # Default value
+        self.assertEqual(config.llm.provider, "ollama")  # Default value
 
     def test_engine_context_manager(self):
         """Test engine as context manager"""
@@ -168,7 +192,7 @@ class TestMailHelperEngineIntegration:
             # Test context manager
             with MailHelperEngine(self.config_manager) as engine:
                 engine.initialize_all()
-                assert engine is not None
+                self.assertIsNotNone(engine)
 
             # Verify shutdown was called
             mock_storage_instance.save_all.assert_called_once()
@@ -208,7 +232,7 @@ class TestMailHelperEngineIntegration:
                 pytest.fail("Shutdown should not raise exception")
 
 
-class TestMailServiceIntegration:
+class TestMailServiceIntegration(unittest.TestCase):
     """Integration tests for MailService"""
 
     def setup_method(self):
@@ -245,7 +269,7 @@ class TestMailServiceIntegration:
             self.mail_service.connect()
 
             # Verify connection
-            assert self.mail_service.status.value == "connected"
+            self.assertEqual(self.mail_service.status.value, "connected")
             mock_connector_instance.connect.assert_called_once()
 
     def test_mail_service_with_credential_manager(self):
@@ -275,7 +299,7 @@ class TestMailServiceIntegration:
             mail_service.connect()
 
             # Verify password was updated from credential manager
-            assert mail_service.config.password == "stored_password"
+            self.assertEqual(mail_service.config.password, "stored_password")
 
     def test_mail_service_mail_operations(self):
         """Test mail service mail operations"""
@@ -298,12 +322,14 @@ class TestMailServiceIntegration:
                 Mock(
                     subject="Test Mail 1",
                     sender=Mock(email="sender1@example.com"),
+                    datetime_sent=datetime(2023, 1, 1, 9, 0, 0),
                     datetime_received=datetime(2023, 1, 1, 10, 0, 0),
                     status=Mock(value="unread"),
                 ),
                 Mock(
                     subject="Test Mail 2",
                     sender=Mock(email="sender2@example.com"),
+                    datetime_sent=datetime(2023, 1, 1, 10, 0, 0),
                     datetime_received=datetime(2023, 1, 1, 11, 0, 0),
                     status=Mock(value="read"),
                 ),
@@ -319,15 +345,15 @@ class TestMailServiceIntegration:
 
             # Test mail operations
             folders = self.mail_service.get_folders()
-            assert len(folders) == 1
-            assert folders[0].folder_id == "inbox_id"
+            self.assertEqual(len(folders), 1)
+            self.assertEqual(folders[0].folder_id, "inbox_id")
 
             inbox = self.mail_service.get_inbox()
-            assert inbox.folder_id == "inbox_id"
+            self.assertEqual(inbox.folder_id, "inbox_id")
 
             mails = self.mail_service.get_mails(inbox)
-            assert len(mails.mails) == 2
-            assert mails.mails[0].subject == "Test Mail 1"
+            self.assertEqual(len(mails.mails), 2)
+            self.assertEqual(mails.mails[0].subject, "Test Mail 1")
 
     def test_mail_service_caching(self):
         """Test mail service caching functionality"""
@@ -355,19 +381,19 @@ class TestMailServiceIntegration:
 
             # First call should hit connector
             self.mail_service.get_mails(mock_inbox)
-            assert mock_connector_instance.get_mails.call_count == 1
+            self.assertEqual(mock_connector_instance.get_mails.call_count, 1)
 
             # Second call should use cache
             self.mail_service.get_mails(mock_inbox)
-            assert (
-                mock_connector_instance.get_mails.call_count == 1
+            self.assertEqual(
+                mock_connector_instance.get_mails.call_count, 1
             )  # Still 1, used cache
 
             # Clear cache and verify
             self.mail_service.clear_cache()
             self.mail_service.get_mails(mock_inbox)
-            assert (
-                mock_connector_instance.get_mails.call_count == 2
+            self.assertEqual(
+                mock_connector_instance.get_mails.call_count, 2
             )  # Now 2, cache cleared
 
     def test_mail_service_statistics(self):
@@ -389,12 +415,14 @@ class TestMailServiceIntegration:
                 Mock(
                     subject="Mail 1",
                     body="Content 1",
+                    datetime_sent=datetime(2023, 1, 1, 9, 0, 0),
                     datetime_received=datetime(2023, 1, 1, 10, 0, 0),
                     has_attachments=Mock(return_value=True),
                 ),
                 Mock(
                     subject="Mail 2",
                     body="Content 2",
+                    datetime_sent=datetime(2023, 1, 2, 9, 0, 0),
                     datetime_received=datetime(2023, 1, 2, 10, 0, 0),
                     has_attachments=Mock(return_value=False),
                 ),
@@ -407,12 +435,12 @@ class TestMailServiceIntegration:
             # Get statistics
             stats = self.mail_service.get_mail_stats()
 
-            assert stats.total_mails == 100
-            assert stats.unread_mails == 25
-            assert stats.mails_with_attachments == 1
-            assert stats.average_mails_per_day > 0
-            assert "start" in stats.date_range
-            assert "end" in stats.date_range
+            self.assertEqual(stats.total_mails, 100)
+            self.assertEqual(stats.unread_mails, 25)
+            self.assertEqual(stats.mails_with_attachments, 1)
+            self.assertGreater(stats.average_mails_per_day, 0)
+            self.assertIn("start", stats.date_range)
+            self.assertIn("end", stats.date_range)
 
 
 class TestClusteringEngineIntegration:
@@ -437,21 +465,25 @@ class TestClusteringEngineIntegration:
             Mock(
                 subject="Angebot für Dienstleistungen",
                 body="Hier ist das Angebot für die angefragten Dienstleistungen.",
+                datetime_sent=datetime(2023, 1, 1, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 1, 10, 0, 0),
             ),
             Mock(
                 subject="Angebot für Beratung",
                 body="Wir bieten professionelle Beratungsdienstleistungen an.",
+                datetime_sent=datetime(2023, 1, 2, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 2, 10, 0, 0),
             ),
             Mock(
                 subject="Rechnung Januar 2023",
                 body="Die Rechnung für Januar 2023 ist beigefügt.",
+                datetime_sent=datetime(2023, 1, 3, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 3, 10, 0, 0),
             ),
             Mock(
                 subject="Rechnung Februar 2023",
                 body="Bitte bezahlen Sie die Rechnung für Februar.",
+                datetime_sent=datetime(2023, 1, 4, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 4, 10, 0, 0),
             ),
         ]
@@ -460,15 +492,15 @@ class TestClusteringEngineIntegration:
         clusters = self.clustering_engine.cluster_mails(test_mails)
 
         # Verify clustering results
-        assert len(clusters) > 0
-        assert len(clusters) <= len(test_mails)
+        self.assertGreater(len(clusters), 0)
+        self.assertLessEqual(len(clusters), len(test_mails))
 
         # Check cluster structure
         for cluster_id, cluster in clusters.items():
-            assert hasattr(cluster, "size")
-            assert hasattr(cluster, "keywords")
-            assert hasattr(cluster, "avg_similarity")
-            assert cluster.size > 0
+            self.assertTrue(hasattr(cluster, "size"))
+            self.assertTrue(hasattr(cluster, "keywords"))
+            self.assertTrue(hasattr(cluster, "avg_similarity"))
+            self.assertGreater(cluster.size, 0)
 
     def test_clustering_engine_save_load(self):
         """Test clustering engine save and load functionality"""
@@ -477,11 +509,13 @@ class TestClusteringEngineIntegration:
             Mock(
                 subject="Test Mail 1",
                 body="Test content 1",
+                datetime_sent=datetime(2023, 1, 1, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 1, 10, 0, 0),
             ),
             Mock(
                 subject="Test Mail 2",
                 body="Test content 2",
+                datetime_sent=datetime(2023, 1, 2, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 2, 10, 0, 0),
             ),
         ]
@@ -493,14 +527,14 @@ class TestClusteringEngineIntegration:
         self.clustering_engine.save_model(model_path)
 
         # Verify file exists
-        assert model_path.exists()
+        self.assertTrue(model_path.exists())
 
         # Create new engine and load model
         new_engine = ClusteringEngine(self.config)
         new_engine.load_model(model_path)
 
         # Verify model was loaded
-        assert len(new_engine.clusters) > 0
+        self.assertGreater(len(new_engine.clusters), 0)
 
     def test_clustering_engine_export(self):
         """Test clustering engine export functionality"""
@@ -509,11 +543,13 @@ class TestClusteringEngineIntegration:
             Mock(
                 subject="Test Mail 1",
                 body="Test content 1",
+                datetime_sent=datetime(2023, 1, 1, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 1, 10, 0, 0),
             ),
             Mock(
                 subject="Test Mail 2",
                 body="Test content 2",
+                datetime_sent=datetime(2023, 1, 2, 9, 0, 0),
                 datetime_received=datetime(2023, 1, 2, 10, 0, 0),
             ),
         ]
@@ -525,7 +561,7 @@ class TestClusteringEngineIntegration:
         self.clustering_engine.export_cluster_data(export_path)
 
         # Verify file exists
-        assert export_path.exists()
+        self.assertTrue(export_path.exists())
 
         # Verify export content
         import json
@@ -533,10 +569,10 @@ class TestClusteringEngineIntegration:
         with open(export_path, "r", encoding="utf-8") as f:
             export_data = json.load(f)
 
-        assert "exported_at" in export_data
-        assert "config" in export_data
-        assert "clusters" in export_data
-        assert "statistics" in export_data
+        self.assertIn("exported_at", export_data)
+        self.assertIn("config", export_data)
+        self.assertIn("clusters", export_data)
+        self.assertIn("statistics", export_data)
 
     def test_clustering_engine_optimization(self):
         """Test clustering engine cluster count optimization"""
@@ -545,6 +581,7 @@ class TestClusteringEngineIntegration:
             Mock(
                 subject=f"Test Mail {i}",
                 body=f"Test content {i}",
+                datetime_sent=datetime(2023, 1, i, 9, 0, 0),
                 datetime_received=datetime(2023, 1, i, 10, 0, 0),
             )
             for i in range(20)  # 20 mails for optimization
@@ -554,8 +591,8 @@ class TestClusteringEngineIntegration:
         optimal_clusters = self.clustering_engine.optimize_cluster_count(test_mails)
 
         # Verify optimization result
-        assert optimal_clusters > 0
-        assert optimal_clusters <= len(test_mails)
+        self.assertGreater(optimal_clusters, 0)
+        self.assertLessEqual(optimal_clusters, len(test_mails))
 
 
 class TestPluginManagerIntegration:
@@ -617,16 +654,16 @@ class TestPlugin2(BasePlugin):
         self.plugin_manager._load_plugins()
 
         # Verify plugins were loaded
-        assert len(self.plugin_manager.plugins) == 2
-        assert "TestPlugin1" in self.plugin_manager.plugins
-        assert "TestPlugin2" in self.plugin_manager.plugins
+        self.assertEqual(len(self.plugin_manager.plugins), 2)
+        self.assertIn("TestPlugin1", self.plugin_manager.plugins)
+        self.assertIn("TestPlugin2", self.plugin_manager.plugins)
 
         # Test plugin execution
         result1 = self.plugin_manager.plugins["TestPlugin1"].execute()
-        assert result1 == {"plugin": "test_plugin1", "result": "success"}
+        self.assertEqual(result1, {"plugin": "test_plugin1", "result": "success"})
 
         result2 = self.plugin_manager.plugins["TestPlugin2"].execute()
-        assert result2 == {"plugin": "test_plugin2", "result": "success"}
+        self.assertEqual(result2, {"plugin": "test_plugin2", "result": "success"})
 
     def test_plugin_manager_with_hooks(self):
         """Test plugin manager with hooks"""
@@ -663,8 +700,8 @@ class HookPlugin(BasePlugin):
         # Execute hook
         results = self.plugin_manager.execute_hook("test_hook", "arg1", kwarg1="value1")
 
-        assert len(results) == 1
-        assert results[0] == {"hook": "callback_result"}
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0], {"hook": "callback_result"})
 
     def test_plugin_manager_lifecycle(self):
         """Test plugin manager lifecycle"""
@@ -703,24 +740,24 @@ class LifecyclePlugin(BasePlugin):
 
         # Test plugin state
         plugin = self.plugin_manager.plugins["LifecyclePlugin"]
-        assert plugin.initialized is True
-        assert plugin.cleaned_up is False
+        self.assertTrue(plugin.initialized)
+        self.assertFalse(plugin.cleaned_up)
 
         # Disable plugin
         result = self.plugin_manager.disable_plugin("LifecyclePlugin")
-        assert result is True
-        assert plugin.enabled is False
-        assert plugin.cleaned_up is True
+        self.assertTrue(result)
+        self.assertFalse(plugin.enabled)
+        self.assertTrue(plugin.cleaned_up)
 
         # Re-enable plugin
         result = self.plugin_manager.enable_plugin("LifecyclePlugin")
-        assert result is True
-        assert plugin.enabled is True
+        self.assertTrue(result)
+        self.assertTrue(plugin.enabled)
 
         # Reload plugin
         result = self.plugin_manager.reload_plugin("LifecyclePlugin")
-        assert result is True
-        assert plugin.initialized is True  # Should be re-initialized
+        self.assertTrue(result)
+        self.assertTrue(plugin.initialized)  # Should be re-initialized
 
 
 class TestFullIntegration:
@@ -769,12 +806,14 @@ class TestFullIntegration:
                     Mock(
                         subject="Angebot für Dienstleistungen",
                         body="Hier ist das Angebot für die angefragten Dienstleistungen.",
+                        datetime_sent=datetime(2023, 1, 1, 9, 0, 0),
                         datetime_received=datetime(2023, 1, 1, 10, 0, 0),
                         status=Mock(value="unread"),
                     ),
                     Mock(
                         subject="Rechnung Januar 2023",
                         body="Die Rechnung für Januar 2023 ist beigefügt.",
+                        datetime_sent=datetime(2023, 1, 2, 9, 0, 0),
                         datetime_received=datetime(2023, 1, 2, 10, 0, 0),
                         status=Mock(value="unread"),
                     ),
@@ -1007,13 +1046,16 @@ class MailAnalyzerPlugin(BasePlugin):
                 init_time = time.time() - start_time
 
                 # Verify initialization is fast enough
-                assert init_time < 5.0  # Should initialize in less than 5 seconds
+                self.assertLess(
+                    init_time, 5.0
+                )  # Should initialize in less than 5 seconds
 
                 # Create large number of test mails
                 test_mails = [
                     Mock(
                         subject=f"Test Mail {i}",
                         body=f"Test content {i} " * 10,  # Longer content
+                        datetime_sent=datetime(2023, 1, i, 9, 0, 0),
                         datetime_received=datetime(2023, 1, i, 10, 0, 0),
                     )
                     for i in range(100)  # 100 mails
@@ -1031,8 +1073,8 @@ class MailAnalyzerPlugin(BasePlugin):
                 clustering_time = time.time() - start_time
 
                 # Verify clustering is fast enough
-                assert (
-                    clustering_time < 30.0
+                self.assertLess(
+                    clustering_time, 30.0
                 )  # Should cluster 100 mails in less than 30 seconds
 
                 # Test LLM analysis performance
@@ -1042,8 +1084,8 @@ class MailAnalyzerPlugin(BasePlugin):
                 analysis_time = time.time() - start_time
 
                 # Verify analysis is fast enough
-                assert (
-                    analysis_time < 10.0
+                self.assertLess(
+                    analysis_time, 10.0
                 )  # Should analyze 10 mails in less than 10 seconds
 
                 # Test plugin performance
@@ -1084,8 +1126,8 @@ class PerformancePlugin(BasePlugin):
                 plugin_time = time.time() - start_time
 
                 # Verify plugin execution is fast enough
-                assert (
-                    plugin_time < 5.0
+                self.assertLess(
+                    plugin_time, 5.0
                 )  # Should execute 50 times in less than 5 seconds
 
         finally:

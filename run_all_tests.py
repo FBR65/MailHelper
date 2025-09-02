@@ -102,17 +102,28 @@ class TestSuite:
         class_name = test_class.__name__
         logger.info(f"Führe Test-Klasse aus: {class_name}")
 
-        suite = unittest.TestLoader().loadTestsFromTestCase(test_class)
+        # Erstelle eine Instanz der Test-Klasse
+        test_instance = test_class()
+
+        # Finde alle Test-Methoden
+        test_methods = []
+        for method_name in dir(test_instance):
+            if method_name.startswith("test_") and callable(
+                getattr(test_instance, method_name)
+            ):
+                test_methods.append(method_name)
+
         test_results = []
 
-        for test in suite:
-            test_name = f"{class_name}.{test._testMethodName}"
+        for method_name in test_methods:
+            test_name = f"{class_name}.{method_name}"
             start_time = time.time()
 
             try:
-                test.setUp()
-                test.testMethod()
-                test.tearDown()
+                # Führe den Test manuell aus
+                test_instance.setUp()
+                getattr(test_instance, method_name)()
+                test_instance.tearDown()
                 status = "passed"
                 error = None
             except AssertionError as e:
@@ -120,7 +131,7 @@ class TestSuite:
                 error = str(e)
             except Exception as e:
                 status = "error"
-                error = f"{type(e).__name__}: {str(e)}\n{traceback.format_exc()}"
+                error = f"{type(e).__name__}: {str(e)}"
             finally:
                 duration = time.time() - start_time
                 result = TestResult(test_name, status, duration, error)
@@ -209,7 +220,7 @@ class TestSuite:
             print("-" * 40)
             for result in summary["results"]:
                 if result["status"] in ["failed", "error"]:
-                    print(f"❌ {result['test_name']} ({result['status']})")
+                    print(f" {result['test_name']} ({result['status']})")
                     if result["error"]:
                         print(f"   Fehler: {result['error'][:100]}...")
                     print()
@@ -219,7 +230,7 @@ class TestSuite:
         passed_count = 0
         for result in summary["results"]:
             if result["status"] == "passed":
-                print(f"✅ {result['test_name']} ({result['duration']:.3f}s)")
+                print(f"[PASS] {result['test_name']} ({result['duration']:.3f}s)")
                 passed_count += 1
                 if passed_count % 5 == 0:
                     print()

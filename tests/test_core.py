@@ -349,12 +349,12 @@ class TestConfig:
 class TestConfigManager:
     """Test ConfigManager"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.config_manager = ConfigManager(Path(self.temp_dir))
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 
@@ -442,12 +442,12 @@ class TestSystemStatus:
 class TestMailHelperEngine:
     """Test MailHelperEngine"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.config_manager = ConfigManager(Path(self.temp_dir))
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 
@@ -780,12 +780,12 @@ class TestMailHelperEngine:
 class TestGlobalEngineFunctions:
     """Test global engine functions"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = tempfile.mkdtemp()
         self.config_manager = ConfigManager(Path(self.temp_dir))
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 

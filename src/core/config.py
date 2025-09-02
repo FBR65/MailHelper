@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Union
 from dataclasses import dataclass, field
 import tomli
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 
 
 @dataclass
@@ -46,7 +46,8 @@ class ExchangeConfig:
     timeout: int = 300
     server_url: Optional[str] = None
 
-    @validator("access_type")
+    @field_validator("access_type")
+    @classmethod
     def validate_access_type(cls, v):
         valid_types = ["delegate", "restricted"]
         if v not in valid_types:
@@ -63,19 +64,20 @@ class ClusteringConfig:
     min_cluster_size: int = 2
     max_features: int = 1000
 
-    @validator("subject_weight")
-    @validator("body_weight")
+    @field_validator("subject_weight", "body_weight", mode="before")
+    @classmethod
     def validate_weights(cls, v):
         if not 0 <= v <= 1:
             raise ValueError("Weight must be between 0 and 1")
         return v
 
-    @validator("subject_weight", "body_weight")
-    def validate_weights_sum(cls, v, values):
+    @field_validator("subject_weight", "body_weight")
+    @classmethod
+    def validate_weights_sum(cls, values):
         if "subject_weight" in values and "body_weight" in values:
             if values["subject_weight"] + values["body_weight"] != 1.0:
                 raise ValueError("Subject weight + body weight must equal 1.0")
-        return v
+        return values
 
 
 @dataclass
@@ -88,7 +90,8 @@ class LLMConfig:
     temperature: float = 0.7
     api_key: Optional[str] = None
 
-    @validator("temperature")
+    @field_validator("temperature")
+    @classmethod
     def validate_temperature(cls, v):
         if not 0 <= v <= 2:
             raise ValueError("Temperature must be between 0 and 2")

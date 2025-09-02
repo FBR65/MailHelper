@@ -74,6 +74,26 @@ class BasePlugin(ABC):
         )
 
 
+class MailProcessorPlugin(BasePlugin):
+    """Base class for mail processing plugins"""
+
+    def process_mail(self, mail_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Process mail data. Should be implemented by subclasses."""
+        raise NotImplementedError("Subclasses must implement process_mail")
+
+
+class NotificationPlugin(BasePlugin):
+    """Base class for notification plugins"""
+
+    def get_notification_channels(self) -> List[str]:
+        """Get available notification channels. Should be implemented by subclasses."""
+        raise NotImplementedError("Subclasses must implement get_notification_channels")
+
+    def send_notification(self, message: str, **kwargs) -> bool:
+        """Send notification. Should be implemented by subclasses."""
+        raise NotImplementedError("Subclasses must implement send_notification")
+
+
 class PluginManager:
     """Manages plugin loading, execution, and lifecycle"""
 

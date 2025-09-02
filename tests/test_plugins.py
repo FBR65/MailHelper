@@ -197,12 +197,12 @@ class TestNotificationPlugin:
 class TestPluginManager:
     """Test PluginManager class"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.temp_dir = Path(tempfile.mkdtemp())
         self.plugin_manager = PluginManager(self.temp_dir)
 
-    def teardown_method(self):
+    def tearDown(self):
         """Cleanup test environment"""
         shutil.rmtree(self.temp_dir)
 
@@ -713,7 +713,7 @@ class ReloadablePlugin(BasePlugin):
 class TestMailAnalyzerPlugin:
     """Test MailAnalyzerPlugin"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.plugin = MailAnalyzerPlugin()
 
@@ -1013,7 +1013,7 @@ class TestMailAnalyzerPlugin:
 class TestExampleNotificationPlugin:
     """Test ExampleNotificationPlugin"""
 
-    def setup_method(self):
+    def setUp(self):
         """Setup test environment"""
         self.plugin = ExampleNotificationPlugin()
 

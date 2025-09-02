@@ -8,6 +8,19 @@ from typing import List, Optional, Dict, Any
 from enum import Enum
 
 
+@dataclass
+class ConnectionConfig:
+    """Connection configuration"""
+
+    email: str
+    password: str
+    domain: Optional[str] = None
+    autodiscover: bool = True
+    access_type: str = "delegate"
+    timeout: int = 300
+    server_url: Optional[str] = None
+
+
 class MailStatus(Enum):
     """Mail status enumeration"""
 
@@ -54,12 +67,12 @@ class MailItem:
     subject: str
     sender: EmailAddress
     recipients: List[EmailAddress]
+    datetime_sent: datetime
+    datetime_received: datetime
     cc: List[EmailAddress] = field(default_factory=list)
     bcc: List[EmailAddress] = field(default_factory=list)
     body: str = ""
     body_html: Optional[str] = None
-    datetime_received: datetime
-    datetime_sent: datetime
     importance: str = "normal"
     sensitivity: str = "normal"
     status: MailStatus = MailStatus.UNREAD
@@ -174,8 +187,8 @@ class MailItem:
             bcc=bcc,
             body=data.get("body", ""),
             body_html=data.get("body_html"),
-            datetime_received=datetime_received,
             datetime_sent=datetime_sent,
+            datetime_received=datetime_received,
             importance=data.get("importance", "normal"),
             sensitivity=data.get("sensitivity", "normal"),
             status=MailStatus(data.get("status", "unread")),

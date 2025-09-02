@@ -67,3 +67,9 @@ class CredentialError(MailHelperException):
     """Raised when credential operations fail"""
 
     pass
+
+
+class PluginError(MailHelperException):
+    """Raised when plugin operations fail"""
+
+    pass
