@@ -14,36 +14,9 @@ import requests
 
 from ..core.exceptions import LLMError, ConfigurationError
 from ..core.logging_config import get_logger
+from ..core.config import LLMConfig as CoreLLMConfig, LLMConfig
 
 logger = get_logger("llm")
-
-
-@dataclass
-class LLMConfig:
-    """LLM configuration"""
-
-    provider: str = "ollama"  # "ollama", "openai", "anthropic", etc.
-    base_url: str = "http://localhost:11434/v1"
-    model: str = "qwen2.5:latest"
-    api_key: str = "ollama"  # Ignored for Ollama, required for others
-    temperature: float = 0.7
-    max_tokens: int = 2000
-    timeout: int = 60
-    retry_attempts: int = 3
-    retry_delay: float = 1.0
-
-    def __post_init__(self):
-        # Validate temperature
-        if not 0 <= self.temperature <= 2:
-            raise ValueError("Temperature must be between 0 and 2")
-
-        # Validate max_tokens
-        if self.max_tokens <= 0:
-            raise ValueError("Max tokens must be positive")
-
-        # Validate timeout
-        if self.timeout <= 0:
-            raise ValueError("Timeout must be positive")
 
 
 @dataclass
@@ -73,7 +46,7 @@ class ChatMessage:
 class LLMClient:
     """LLM client with OpenAI compatible interface"""
 
-    def __init__(self, config: LLMConfig):
+    def __init__(self, config: CoreLLMConfig):
         self.config = config
         self.client = None
         self._initialize_client()
@@ -85,7 +58,8 @@ class LLMClient:
                 # For Ollama, we use the OpenAI client with Ollama's API
                 self.client = OpenAI(
                     base_url=self.config.base_url,
-                    api_key=self.config.api_key,
+                    api_key=self.config.api_key
+                    or "ollama",  # Use "ollama" as fallback for Ollama
                 )
                 logger.info(
                     f"Initialized Ollama client with model: {self.config.model}"
@@ -179,7 +153,7 @@ class LLMClient:
                 "provider": self.config.provider,
                 "model": self.config.model,
                 "base_url": self.config.base_url,
-                "max_tokens": self.config.max_tokens,
+                "api_key": self.config.api_key,
                 "temperature": self.config.temperature,
             }
         except Exception as e:

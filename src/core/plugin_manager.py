@@ -14,6 +14,7 @@ from abc import ABC, abstractmethod
 
 from .exceptions import PluginError
 from .logging_config import get_logger
+from .config import PluginConfig as CorePluginConfig, PluginConfig
 
 logger = get_logger("plugins")
 
@@ -31,15 +32,6 @@ class PluginInfo:
     config_schema: Optional[Dict[str, Any]] = None
     enabled: bool = True
     priority: int = 0  # Higher number = higher priority
-
-
-@dataclass
-class PluginConfig:
-    """Configuration for a plugin"""
-
-    enabled: bool = True
-    settings: Dict[str, Any] = field(default_factory=dict)
-    priority: int = 0
 
 
 class BasePlugin(ABC):
@@ -94,13 +86,91 @@ class NotificationPlugin(BasePlugin):
         raise NotImplementedError("Subclasses must implement send_notification")
 
 
+class PluginInterface:
+    """Interface definition for MailHelper plugins"""
+
+    def __init__(
+        self,
+        name: str = "",
+        version: str = "1.0.0",
+        description: str = "",
+        author: str = "",
+        enabled: bool = False,
+        config: Dict[str, Any] = None,
+    ):
+        self.name = name
+        self.version = version
+        self.description = description
+        self.author = author
+        self.enabled = enabled
+        self.config = config or {}
+
+    def get_name(self) -> str:
+        """Get the plugin name"""
+        return self.name
+
+    def get_version(self) -> str:
+        """Get the plugin version"""
+        return self.version
+
+    def get_description(self) -> str:
+        """Get the plugin description"""
+        return self.description
+
+    def initialize(self, config: Dict[str, Any]) -> bool:
+        """Initialize the plugin with configuration"""
+        self.config.update(config)
+        return True
+
+    def execute(self, action: str, **kwargs) -> Any:
+        """Execute a plugin action"""
+        if action == "test":
+            return {"status": "success", "message": "Test action executed"}
+        return {"status": "error", "message": f"Unknown action: {action}"}
+
+    def cleanup(self) -> None:
+        """Cleanup resources"""
+        pass
+
+    def get_info(self) -> Dict[str, Any]:
+        """Get plugin information"""
+        return {
+            "name": self.name,
+            "version": self.version,
+            "description": self.description,
+            "author": self.author,
+            "enabled": self.enabled,
+            "config": self.config,
+        }
+
+    def get_supported_actions(self) -> List[str]:
+        """Get list of supported actions"""
+        return ["test"]
+
+    def enable(self) -> None:
+        """Enable the plugin"""
+        self.enabled = True
+
+    def disable(self) -> None:
+        """Disable the plugin"""
+        self.enabled = False
+
+    def update_config(self, config: Dict[str, Any], merge: bool = True) -> None:
+        """Update plugin configuration"""
+        if merge:
+            self.config.update(config)
+        else:
+            self.config = config
+
+
 class PluginManager:
     """Manages plugin loading, execution, and lifecycle"""
 
-    def __init__(self, plugin_dir: Optional[Path] = None):
-        self.plugin_dir = plugin_dir or Path(__file__).parent.parent / "plugins"
+    def __init__(self, plugin_config: CorePluginConfig):
+        self.plugin_config = plugin_config
+        self.plugin_dir = Path(plugin_config.plugin_dir)
         self.plugins: Dict[str, BasePlugin] = {}
-        self.plugin_configs: Dict[str, PluginConfig] = {}
+        self.plugin_configs: Dict[str, CorePluginConfig] = {}
         self.plugin_info: Dict[str, PluginInfo] = {}
         self.hooks: Dict[str, List[Callable]] = {}
 

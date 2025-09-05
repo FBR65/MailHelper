@@ -19,7 +19,7 @@ from ..core.exceptions import MailProcessingError, AuthenticationError
 from ..clustering.engine import ClusteringEngine, ClusterConfig
 from ..llm.client import LLMClient, LLMConfig, ChatMessage
 from ..storage.credentials import CredentialManager
-from ..core.config import Config
+from ..core.config import Config, AppConfig as CoreAppConfig, AppConfig
 from ..core.plugin_manager import PluginManager
 from ..frontend.plugin_interface import create_plugin_interface
 from ..frontend.response_suggestions import ResponseSuggestionEngine, SuggestionConfig
@@ -33,28 +33,52 @@ logger = get_logger("app")
 class MailHelperApp:
     """Main application class for MailHelper frontend"""
 
-    def __init__(self):
-        self.config = Config()
-        self.credential_manager = CredentialManager(self.config)
-        self.mail_service: Optional[MailService] = None
-        self.clustering_engine: Optional[ClusteringEngine] = None
-        self.llm_client: Optional[LLMClient] = None
-        self.clusters: Dict[str, Any] = {}
-        self.selected_mail: Optional[Dict[str, Any]] = None
+    def __init__(self, config: CoreAppConfig = None, interface=None):
+        """Initialize the MailHelper application
 
-        # Initialize plugin manager
-        self.plugin_manager = PluginManager()
+        Args:
+            config: Application configuration. If None, default config is used.
+            interface: Custom Gradio interface. If None, default interface is created.
+        """
+        self.config = config or CoreAppConfig()
+        self.interface = interface
+        self.gradio = None
 
-        # Initialize response suggestion engine
-        self.response_suggestion_engine = ResponseSuggestionEngine(
-            llm_client=self.llm_client, config=SuggestionConfig()
-        )
+    def launch(self, **kwargs):
+        """Launch the Gradio interface"""
+        if self.interface is None:
+            raise RuntimeError("Interface not initialized")
+        return self.interface.launch(**kwargs)
 
-        # Initialize theme
-        self.theme = gt.Monochrome()
+    def stop(self):
+        """Stop the Gradio interface"""
+        if self.gradio:
+            self.gradio.close()
 
-        # Initialize components
-        self._initialize_components()
+    def get_interface(self):
+        """Get the current interface"""
+        return self.interface
+
+    def set_interface(self, interface):
+        """Set a new interface"""
+        self.interface = interface
+
+    def update_config(self, **kwargs):
+        """Update configuration"""
+        for key, value in kwargs.items():
+            if hasattr(self.config, key):
+                setattr(self.config, key, value)
+
+    def get_config(self):
+        """Get current configuration"""
+        return self.config
+
+    def get_status(self):
+        """Get application status"""
+        return {
+            "initialized": self.interface is not None,
+            "launched": self.gradio is not None,
+        }
 
     def _initialize_components(self):
         """Initialize application components"""

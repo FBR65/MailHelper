@@ -27,6 +27,12 @@ class ExchangeConnectionError(MailHelperException):
     pass
 
 
+class ExchangeError(MailHelperException):
+    """Raised when Exchange operations fail"""
+
+    pass
+
+
 class MailProcessingError(MailHelperException):
     """Raised when mail processing fails"""
 
