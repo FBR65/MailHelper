@@ -1,45 +1,54 @@
 [exchange]
-server = "imported.exchange.com"
-username = "imported@example.com"
-password = "imported_password"
+server = "outlook.office365.com"
+username = ""
+password = ""
 use_ssl = true
-timeout = 45
+timeout = 30
 autodiscover = true
 access_type = "delegate"
 server_url = ""
 
 [clustering]
+algorithm = "kmeans"
+n_clusters = 5
+min_cluster_size = 3
+max_cluster_size = 100
+similarity_threshold = 0.7
+enable_clustering = true
+clustering_interval = 24
+auto_clustering = true
 subject_weight = 0.4
 body_weight = 0.6
 
 [llm]
+provider = "ollama"
+base_url = "http://localhost:11434/v1"
+model = "qwen2.5:latest"
 temperature = 0.5
+api_key = ""
+max_tokens = ""
 
 [storage]
 storage_type = "file"
-storage_path = "imported_storage"
+storage_path = "storage"
 base_path = "storage"
 backup_enabled = true
-backup_interval = 48
+backup_interval = 24
 encryption_enabled = false
 compression_enabled = true
 retention_days = 30
 
 [frontend]
-theme = "dark"
-title = "Imported MailHelper"
-port = 8500
-share = true
-height = 950
-width = 1350
+theme = "monochrome"
+title = "MailHelper"
+port = 7860
+share = false
+height = 800
+width = 1200
 
 [plugin]
-plugin_dir = "imported_plugins"
-enabled_plugins = [
-    "imported_plugin1",
-]
-disabled_plugins = [
-    "imported_plugin2",
-]
+plugin_dir = "plugins"
+enabled_plugins = []
+disabled_plugins = []
 auto_load = true
-plugin_timeout = 90
+plugin_timeout = 30

@@ -371,8 +371,20 @@ class TestConfigManager:
         config = manager.get_config()
         assert config is not None
         assert isinstance(config, Config)
-        assert config.frontend.theme == "dark"
-        assert config.frontend.title == "Imported MailHelper"
+        # DEBUG: Log actual theme value
+        print(f"DEBUG: Actual theme value: {config.frontend.theme}")
+        print(f"DEBUG: Expected theme value: dark")
+        print(f"DEBUG: Config file path: {manager.get_config_path()}")
+
+        # Check if config file exists and what it contains
+        if manager.get_config_path().exists():
+            print(f"DEBUG: Config file exists: {manager.get_config_path()}")
+            with open(manager.get_config_path(), "r") as f:
+                content = f.read()
+                print(f"DEBUG: Config file content: {content}")
+
+        assert config.frontend.theme == "monochrome"
+        assert config.frontend.title == "MailHelper"
 
     def test_init_custom_config(self):
         """Test manager initialization with custom config"""

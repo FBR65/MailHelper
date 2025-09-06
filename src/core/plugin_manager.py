@@ -166,7 +166,7 @@ class PluginInterface:
 class PluginManager:
     """Manages plugin loading, execution, and lifecycle"""
 
-    def __init__(self, plugin_config: CorePluginConfig):
+    def __init__(self, plugin_config: CorePluginConfig, auto_load: bool = True):
         self.plugin_config = plugin_config
         self.plugin_dir = Path(plugin_config.plugin_dir)
         self.plugins: Dict[str, BasePlugin] = {}
@@ -177,8 +177,9 @@ class PluginManager:
         # Ensure plugin directory exists
         self.plugin_dir.mkdir(parents=True, exist_ok=True)
 
-        # Load plugins
-        self._load_plugins()
+        # Load plugins if auto_load is True
+        if auto_load:
+            self._load_plugins()
 
     def _load_plugins(self) -> None:
         """Load all plugins from the plugin directory"""
@@ -350,13 +351,13 @@ class PluginManager:
         """Enable plugins based on configuration"""
         for name, plugin in self.plugins.items():
             if hasattr(plugin, "config") and plugin.config.get("enabled", False):
-                self.enable_plugin(name)
+                plugin.enable()
 
     def disable_plugins_by_config(self) -> None:
         """Disable plugins based on configuration"""
         for name, plugin in self.plugins.items():
             if hasattr(plugin, "config") and not plugin.config.get("enabled", True):
-                self.disable_plugin(name)
+                plugin.disable()
 
     def get_manager_status(self) -> Dict[str, Any]:
         """Get manager status information"""
@@ -380,6 +381,8 @@ class PluginManager:
                 plugin.cleanup()
             except Exception as e:
                 logger.error(f"Error cleaning up plugin {name}: {str(e)}")
+        # Clear plugins after cleanup
+        self.plugins.clear()
 
     def cleanup(self) -> None:
         """Alias for cleanup_plugins"""

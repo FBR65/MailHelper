@@ -407,21 +407,36 @@ class StorageManager:
 
             # Convert Mock objects to dicts for serialization
             def convert_for_serialization(obj):
-                if hasattr(obj, 'to_dict'):
-                    return obj.to_dict()
+                if hasattr(obj, "to_dict"):
+                    try:
+                        return obj.to_dict()
+                    except:
+                        pass
                 elif isinstance(obj, dict):
                     return {k: convert_for_serialization(v) for k, v in obj.items()}
                 elif isinstance(obj, list):
                     return [convert_for_serialization(item) for item in obj]
-                elif hasattr(obj, '__dict__'):
-                    return {k: convert_for_serialization(v) for k, v in obj.__dict__.items()}
-                else:
+                elif hasattr(obj, "__dict__"):
+                    return {
+                        k: convert_for_serialization(v) for k, v in obj.__dict__.items()
+                    }
+                elif isinstance(obj, Mock):
+                    return {
+                        "mock_id": id(obj),
+                        "mock_name": getattr(obj, "_mock_name", "unknown"),
+                        "mock_type": "Mock",
+                    }
+                elif isinstance(obj, (str, int, float, bool, type(None))):
                     return obj
+                else:
+                    return str(obj)
 
             serializable_data = convert_for_serialization(data)
 
             with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(serializable_data, f, indent=2, ensure_ascii=False)
+                json.dump(
+                    serializable_data, f, indent=2, ensure_ascii=False, default=str
+                )
 
         except Exception as e:
             raise StorageError(f"Failed to save JSON: {str(e)}")

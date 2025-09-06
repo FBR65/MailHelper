@@ -55,6 +55,8 @@ class ClusteringConfig(BaseModel):
     enable_clustering: bool = True
     clustering_interval: int = 24
     auto_clustering: bool = True
+    subject_weight: float = 0.3
+    body_weight: float = 0.7
 
     @field_validator("n_clusters")
     @classmethod
@@ -68,6 +70,20 @@ class ClusteringConfig(BaseModel):
     def validate_similarity_threshold(cls, v):
         if not 0 <= v <= 1:
             raise ValueError("Similarity threshold must be between 0 and 1")
+        return v
+
+    @field_validator("subject_weight")
+    @classmethod
+    def validate_subject_weight(cls, v):
+        if not 0 <= v <= 1:
+            raise ValueError("Subject weight must be between 0 and 1")
+        return v
+
+    @field_validator("body_weight")
+    @classmethod
+    def validate_body_weight(cls, v):
+        if not 0 <= v <= 1:
+            raise ValueError("Body weight must be between 0 and 1")
         return v
 
 

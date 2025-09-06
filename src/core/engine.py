@@ -103,9 +103,26 @@ class MailHelperEngine:
     def initialize_clustering_engine(self) -> None:
         """Initialize clustering engine"""
         try:
-            from ..clustering.engine import ClusteringEngine
+            from ..clustering.engine import ClusteringEngine, ClusterConfig
 
-            self.clustering_engine = ClusteringEngine(self.config.clustering)
+            clustering_config = self.config.clustering
+
+            # Create ClusterConfig for the clustering engine
+            engine_config = ClusterConfig(
+                algorithm=clustering_config.algorithm,
+                num_clusters=clustering_config.n_clusters,
+                min_cluster_size=clustering_config.min_cluster_size,
+                max_features=1000,
+                subject_weight=clustering_config.subject_weight,
+                body_weight=clustering_config.body_weight,
+                passes=10,
+                iterations=50,
+                random_state=42,
+                alpha="symmetric",
+                eta="symmetric",
+            )
+
+            self.clustering_engine = ClusteringEngine(engine_config)
             logger.info("Clustering engine initialized")
         except Exception as e:
             error_msg = f"Failed to initialize clustering engine: {str(e)}"
@@ -124,6 +141,10 @@ class MailHelperEngine:
             if not llm_config.api_key:
                 llm_config.api_key = self.config.get_env_llm_api_key()
 
+            # Set default temperature if not configured
+            if llm_config.temperature is None:
+                llm_config.temperature = 0.7
+
             self.llm_client = LLMClient(llm_config)
             self.status.llm_available = True
             logger.info("LLM client initialized")
@@ -139,12 +160,21 @@ class MailHelperEngine:
         try:
             from ..storage.manager import StorageManager
 
-            self.storage_manager = StorageManager(self.config.storage)
+            # Update the storage config with the current base path
+            storage_config = self.config.storage
+            if hasattr(self.config, "storage") and hasattr(
+                self.config.storage, "base_path"
+            ):
+                storage_config.base_path = str(storage_config.get_resolved_base_path())
+
+            self.storage_manager = StorageManager(storage_config)
+            self.status.storage_ready = True
             logger.info("Storage manager initialized")
         except Exception as e:
             error_msg = f"Failed to initialize storage manager: {str(e)}"
             logger.error(error_msg)
             self.status.last_error = error_msg
+            self.status.storage_ready = False
             raise
 
     def initialize_mail_service(self) -> None:
@@ -168,11 +198,13 @@ class MailHelperEngine:
             self.mail_service = MailService(
                 mail_service_config, self.exchange_connector
             )
+            self.status.exchange_connected = True
             logger.info("Mail service initialized")
         except Exception as e:
             error_msg = f"Failed to initialize mail service: {str(e)}"
             logger.error(error_msg)
             self.status.last_error = error_msg
+            self.status.exchange_connected = False
             raise
 
     def initialize_plugin_manager(self) -> None:
@@ -223,10 +255,28 @@ class MailHelperEngine:
             error_msg = f"Failed to initialize all components: {str(e)}"
             logger.error(error_msg)
             self.status.last_error = error_msg
-            raise MailHelperException(error_msg)
+            raise ConfigurationError(error_msg)
 
     def get_status(self) -> SystemStatus:
         """Get current system status"""
+        # Update status based on component states
+        if self.storage_manager is not None:
+            self.status.storage_ready = True
+
+        if self.exchange_connector is not None:
+            self.status.exchange_connected = True
+
+        if self.llm_client is not None:
+            self.status.llm_available = True
+
+        # clusters_loaded should only be True if clusters are actually loaded
+        # For now, keep it as False since we don't track cluster loading state
+        self.status.clusters_loaded = False
+
+        # If there's an error, set storage_ready to False
+        if self.status.last_error:
+            self.status.storage_ready = False
+
         return self.status
 
     def get_component_status(self) -> Dict[str, Any]:
@@ -252,15 +302,33 @@ class MailHelperEngine:
 
     def update_config(self, **kwargs) -> None:
         """Update configuration"""
-        self.config_manager.update_config(**kwargs)
-        self.config = self.config_manager.get_config()
+        try:
+            logger.info("Updating configuration...")
 
-        # Reinitialize components if needed
-        if "storage" in kwargs:
-            self._ensure_storage_paths()
-            self.initialize_storage_manager()
+            # Handle nested configuration updates
+            for key, value in kwargs.items():
+                if isinstance(value, dict) and hasattr(self.config, key):
+                    config_section = getattr(self.config, key)
+                    for sub_key, sub_value in value.items():
+                        if hasattr(config_section, sub_key):
+                            setattr(config_section, sub_key, sub_value)
 
-        logger.info("Configuration updated")
+            # Save configuration
+            self.config_manager.save_config(self.config)
+            self.config = self.config_manager.get_config()
+
+            # Reinitialize components if needed
+            if "storage" in kwargs:
+                self._ensure_storage_paths()
+                self.initialize_storage_manager()
+
+            logger.info("Configuration updated successfully")
+
+        except Exception as e:
+            error_msg = f"Failed to update configuration: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise ConfigurationError(error_msg)
 
     def reset_config(self) -> None:
         """Reset configuration to defaults"""

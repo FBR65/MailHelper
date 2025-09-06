@@ -1,5 +1,3 @@
 {
-  "cluster1": {
-    "mails": []
-  }
+  "cluster1": "<Mock name='mock.to_dict()' id='1729015504224'>"
 }
