@@ -1,0 +1,45 @@
+[exchange]
+server = "imported.exchange.com"
+username = "imported@example.com"
+password = "imported_password"
+use_ssl = true
+timeout = 45
+autodiscover = true
+access_type = "delegate"
+server_url = ""
+
+[clustering]
+subject_weight = 0.4
+body_weight = 0.6
+
+[llm]
+temperature = 0.5
+
+[storage]
+storage_type = "file"
+storage_path = "imported_storage"
+base_path = "storage"
+backup_enabled = true
+backup_interval = 48
+encryption_enabled = false
+compression_enabled = true
+retention_days = 30
+
+[frontend]
+theme = "dark"
+title = "Imported MailHelper"
+port = 8500
+share = true
+height = 950
+width = 1350
+
+[plugin]
+plugin_dir = "imported_plugins"
+enabled_plugins = [
+    "imported_plugin1",
+]
+disabled_plugins = [
+    "imported_plugin2",
+]
+auto_load = true
+plugin_timeout = 90

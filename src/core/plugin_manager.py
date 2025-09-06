@@ -330,7 +330,49 @@ class PluginManager:
             )
         return plugin_list
 
-    def cleanup(self) -> None:
+    def auto_load_plugins(self) -> int:
+        """Auto-load plugins based on configuration"""
+        loaded_count = 0
+        for name, plugin in self.plugins.items():
+            if plugin.enabled and not hasattr(plugin, "_loaded"):
+                try:
+                    if plugin.initialize():
+                        plugin._loaded = True
+                        loaded_count += 1
+                        logger.info(f"Auto-loaded plugin: {name}")
+                    else:
+                        logger.warning(f"Failed to auto-load plugin: {name}")
+                except Exception as e:
+                    logger.error(f"Error auto-loading plugin {name}: {str(e)}")
+        return loaded_count
+
+    def enable_plugins_by_config(self) -> None:
+        """Enable plugins based on configuration"""
+        for name, plugin in self.plugins.items():
+            if hasattr(plugin, "config") and plugin.config.get("enabled", False):
+                self.enable_plugin(name)
+
+    def disable_plugins_by_config(self) -> None:
+        """Disable plugins based on configuration"""
+        for name, plugin in self.plugins.items():
+            if hasattr(plugin, "config") and not plugin.config.get("enabled", True):
+                self.disable_plugin(name)
+
+    def get_manager_status(self) -> Dict[str, Any]:
+        """Get manager status information"""
+        return {
+            "total_plugins": len(self.plugins),
+            "loaded_plugins": sum(
+                1 for p in self.plugins.values() if hasattr(p, "_loaded")
+            ),
+            "enabled_plugins": sum(1 for p in self.plugins.values() if p.enabled),
+            "disabled_plugins": sum(1 for p in self.plugins.values() if not p.enabled),
+            "plugin_dir": str(self.plugin_dir),
+            "auto_load": True,
+            "plugin_timeout": 30,
+        }
+
+    def cleanup_plugins(self) -> None:
         """Cleanup all plugins"""
         logger.info("Cleaning up plugins")
         for name, plugin in self.plugins.items():
@@ -338,3 +380,15 @@ class PluginManager:
                 plugin.cleanup()
             except Exception as e:
                 logger.error(f"Error cleaning up plugin {name}: {str(e)}")
+
+    def cleanup(self) -> None:
+        """Alias for cleanup_plugins"""
+        self.cleanup_plugins()
+
+    def __enter__(self):
+        """Context manager entry"""
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        """Context manager exit"""
+        self.cleanup()

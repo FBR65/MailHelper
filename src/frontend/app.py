@@ -10,16 +10,30 @@ from datetime import datetime
 import tempfile
 import os
 
-import gradio as gr
-import gradio.themes as gt
-from openai import OpenAI
+try:
+    import gradio as gr
+    import gradio.themes as gt
+
+    GRADIO_AVAILABLE = True
+except ImportError:
+    gr = None
+    gt = None
+    GRADIO_AVAILABLE = False
+
+try:
+    from openai import OpenAI
+
+    OPENAI_AVAILABLE = True
+except ImportError:
+    OpenAI = None
+    OPENAI_AVAILABLE = False
 
 from ..core.mail_service import MailService, MailServiceConfig, MailServiceStatus
 from ..core.exceptions import MailProcessingError, AuthenticationError
 from ..clustering.engine import ClusteringEngine, ClusterConfig
 from ..llm.client import LLMClient, LLMConfig, ChatMessage
 from ..storage.credentials import CredentialManager
-from ..core.config import Config, AppConfig as CoreAppConfig, AppConfig
+from ..core.config import Config, AppConfig as CoreAppConfig, AppConfig, PluginConfig
 from ..core.plugin_manager import PluginManager
 from ..frontend.plugin_interface import create_plugin_interface
 from ..frontend.response_suggestions import ResponseSuggestionEngine, SuggestionConfig
@@ -43,6 +57,15 @@ class MailHelperApp:
         self.config = config or CoreAppConfig()
         self.interface = interface
         self.gradio = None
+
+        # Initialize components
+        self.mail_service = None
+        self.credential_manager = None
+        self.clustering_engine = None
+        self.llm_client = None
+        self.response_suggestion_engine = None
+        self.plugin_manager = None
+        self.selected_mail = None
 
     def launch(self, **kwargs):
         """Launch the Gradio interface"""
@@ -78,6 +101,14 @@ class MailHelperApp:
         return {
             "initialized": self.interface is not None,
             "launched": self.gradio is not None,
+            "config": {
+                "theme": getattr(self.config, "theme", "monochrome"),
+                "title": getattr(self.config, "title", "MailHelper"),
+                "port": getattr(self.config, "port", 7860),
+                "share": getattr(self.config, "share", False),
+                "height": getattr(self.config, "height", 800),
+                "width": getattr(self.config, "width", 1200),
+            },
         }
 
     def _initialize_components(self):
@@ -92,16 +123,47 @@ class MailHelperApp:
             )
             self.llm_client = LLMClient(llm_config)
 
+            # Initialize response suggestion engine
+            suggestion_config = SuggestionConfig()
+            self.response_suggestion_engine = ResponseSuggestionEngine(
+                suggestion_config
+            )
+
+            # Initialize plugin manager
+            plugin_config = PluginConfig(
+                plugin_dir="plugins",
+                enabled_plugins=[],
+                disabled_plugins=[],
+                auto_load=True,
+                plugin_timeout=30,
+            )
+            self.plugin_manager = PluginManager(plugin_config)
+
+            # Initialize credential manager
+            self.credential_manager = CredentialManager(
+                storage_path=Path("storage/credentials")
+            )
+
             logger.info("Application components initialized")
 
         except Exception as e:
             logger.error(f"Failed to initialize components: {str(e)}")
             raise
 
-    def create_interface(self) -> gr.Interface:
+    def create_interface(self):
         """Create the main Gradio interface"""
+        if not GRADIO_AVAILABLE:
+            raise RuntimeError(
+                "Gradio is not available. Please install gradio to use the frontend."
+            )
+
         try:
-            with gr.Blocks(theme=self.theme, title="MailHelper") as interface:
+            # Initialize components first
+            self._initialize_components()
+
+            with gr.Blocks(
+                theme=getattr(self.config, "theme", "monochrome"), title="MailHelper"
+            ) as interface:
                 # Header
                 gr.Markdown("# 📧 MailHelper")
                 gr.Markdown("Outlook-Postfach-Verwaltung und Automatisierung")
@@ -425,6 +487,102 @@ class MailHelperApp:
         # Create plugin interface
         plugin_interface = create_plugin_interface(self.plugin_manager)
         return plugin_interface
+
+    def get_interface_info(self):
+        """Get interface information"""
+        return {
+            "interface": self.interface,
+            "gradio": self.gradio,
+            "components": {
+                "mail_service": self.mail_service is not None,
+                "credential_manager": self.credential_manager is not None,
+                "clustering_engine": self.clustering_engine is not None,
+                "llm_client": self.llm_client is not None,
+                "response_suggestion_engine": self.response_suggestion_engine
+                is not None,
+                "plugin_manager": self.plugin_manager is not None,
+            },
+        }
+
+    def get_app_info(self):
+        """Get application information"""
+        return {
+            "name": "MailHelper",
+            "version": "0.1.0",
+            "status": self.get_status(),
+            "interface": self.get_interface_info(),
+            "config": self.get_config(),
+        }
+
+    def set_theme(self, theme: str):
+        """Set the application theme"""
+        if hasattr(self.config, "theme"):
+            self.config.theme = theme
+            return True
+        return False
+
+    def set_title(self, title: str):
+        """Set the application title"""
+        if hasattr(self.config, "title"):
+            self.config.title = title
+            return True
+        return False
+
+    def set_port(self, port: int):
+        """Set the application port"""
+        if hasattr(self.config, "port"):
+            self.config.port = port
+            return True
+        return False
+
+    def set_share(self, share: bool):
+        """Set whether to share the application"""
+        if hasattr(self.config, "share"):
+            self.config.share = share
+            return True
+        return False
+
+    def set_dimensions(self, height: int, width: int):
+        """Set the application dimensions"""
+        if hasattr(self.config, "height") and hasattr(self.config, "width"):
+            self.config.height = height
+            self.config.width = width
+            return True
+        return False
+
+    def validate_config(self):
+        """Validate the application configuration"""
+        try:
+            required_attrs = ["theme", "title", "port", "share", "height", "width"]
+            for attr in required_attrs:
+                if not hasattr(self.config, attr):
+                    return False
+            return True
+        except Exception:
+            return False
+
+    def export_config(self):
+        """Export configuration to dictionary"""
+        return {
+            "theme": getattr(self.config, "theme", "monochrome"),
+            "title": getattr(self.config, "title", "MailHelper"),
+            "port": getattr(self.config, "port", 7860),
+            "share": getattr(self.config, "share", False),
+            "height": getattr(self.config, "height", 800),
+            "width": getattr(self.config, "width", 1200),
+        }
+
+    def import_config(self, config_dict: Dict[str, Any]):
+        """Import configuration from dictionary"""
+        for key, value in config_dict.items():
+            if hasattr(self.config, key):
+                setattr(self.config, key, value)
+        return self.validate_config()
+
+    def reset_config(self):
+        """Reset configuration to defaults"""
+        self.config = CoreAppConfig()
+        return True
 
     def _create_settings_tab(self):
         """Create settings tab"""

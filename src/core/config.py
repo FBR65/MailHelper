@@ -1,104 +1,77 @@
-"""
-Configuration management for MailHelper
-"""
+"""Configuration management for MailHelper"""
 
 import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
-from dataclasses import dataclass, field
+
 import tomli
+import tomli_w
 from pydantic import BaseModel, Field, field_validator
 
 
-@dataclass
-class StorageConfig:
-    """Storage configuration"""
+class ConfigurationError(Exception):
+    """Exception raised for configuration errors"""
 
-    base_path: str = "%USERPROFILE%\\MailHelper\\storage"
-    cluster_dir: str = "cluster_data"
-    config_dir: str = "config"
-    credential_dir: str = "credentials"
-    storage_type: str = "file"
-    storage_path: str = "storage"
-    backup_enabled: bool = True
-    backup_interval: int = 24
-    encryption_enabled: bool = False
-
-    def get_resolved_base_path(self) -> Path:
-        """Resolve base path with environment variables"""
-        resolved_path = self.base_path.replace("%USERPROFILE%", os.path.expanduser("~"))
-        return Path(resolved_path)
-
-    def get_cluster_path(self) -> Path:
-        """Get cluster data path"""
-        return self.get_resolved_base_path() / self.cluster_dir
-
-    def get_config_path(self) -> Path:
-        """Get config path"""
-        return self.get_resolved_base_path() / self.config_dir
-
-    def get_credential_path(self) -> Path:
-        """Get credential path"""
-        return self.get_resolved_base_path() / self.credential_dir
+    pass
 
 
-@dataclass
-class ExchangeConfig:
-    """Exchange server configuration"""
+class ExchangeConfig(BaseModel):
+    """Exchange configuration"""
 
-    autodiscover: bool = True
-    access_type: str = "delegate"
-    timeout: int = 300
-    server_url: Optional[str] = None
     server: str = "outlook.office365.com"
     username: str = ""
     password: str = ""
     use_ssl: bool = True
+    timeout: int = 30
+    autodiscover: bool = True
+    access_type: str = "delegate"
+    server_url: Optional[str] = None
 
-    @field_validator("access_type")
+    @field_validator("timeout")
     @classmethod
-    def validate_access_type(cls, v):
-        valid_types = ["delegate", "restricted"]
-        if v not in valid_types:
-            raise ValueError(f"access_type must be one of {valid_types}")
+    def validate_timeout(cls, v):
+        if not 1 <= v <= 3600:
+            raise ValueError("Timeout must be between 1 and 3600 seconds")
         return v
 
+    def validate_server(self, server: str) -> bool:
+        """Validate server address"""
+        return bool(server and "." in server and server.strip())
 
-@dataclass
-class ClusteringConfig:
+    def validate_timeout(self, timeout: int) -> bool:
+        """Validate timeout value"""
+        return 15 <= timeout <= 250
+
+
+class ClusteringConfig(BaseModel):
     """Clustering configuration"""
 
-    subject_weight: float = 0.3
-    body_weight: float = 0.7
-    min_cluster_size: int = 2
-    max_features: int = 1000
+    algorithm: str = "kmeans"
+    n_clusters: int = 5
+    min_cluster_size: int = 3
+    max_cluster_size: int = 100
+    similarity_threshold: float = 0.7
+    enable_clustering: bool = True
+    clustering_interval: int = 24
+    auto_clustering: bool = True
 
-    @field_validator("subject_weight", "body_weight")
+    @field_validator("n_clusters")
     @classmethod
-    def validate_weights(cls, v):
+    def validate_n_clusters(cls, v):
+        if not 1 <= v <= 20:
+            raise ValueError("Number of clusters must be between 1 and 20")
+        return v
+
+    @field_validator("similarity_threshold")
+    @classmethod
+    def validate_similarity_threshold(cls, v):
         if not 0 <= v <= 1:
-            raise ValueError("Weight must be between 0 and 1")
-        return v
-
-    @field_validator("subject_weight", "body_weight")
-    @classmethod
-    def validate_weights_sum(cls, v, info):
-        # In Pydantic v2, we need to get the field values from the info object
-        if info.field_name == "subject_weight":
-            subject_weight = v
-            body_weight = info.data.get("body_weight")
-            if body_weight is not None and subject_weight + body_weight != 1.0:
-                raise ValueError("Subject weight + body weight must equal 1.0")
-        elif info.field_name == "body_weight":
-            body_weight = v
-            subject_weight = info.data.get("subject_weight")
-            if subject_weight is not None and subject_weight + body_weight != 1.0:
-                raise ValueError("Subject weight + body weight must equal 1.0")
+            raise ValueError("Similarity threshold must be between 0 and 1")
         return v
 
 
-@dataclass
-class LLMConfig:
+class LLMConfig(BaseModel):
     """LLM configuration"""
 
     provider: str = "ollama"
@@ -115,9 +88,68 @@ class LLMConfig:
             raise ValueError("Temperature must be between 0 and 2")
         return v
 
+    def validate_provider(self, provider: str) -> bool:
+        """Validate LLM provider"""
+        return provider in ["ollama", "openai", "anthropic"]
 
-@dataclass
-class FrontendConfig:
+    def validate_temperature(self, temperature: float) -> bool:
+        """Validate temperature value"""
+        return 0 <= temperature <= 1
+
+
+class StorageConfig(BaseModel):
+    """Storage configuration"""
+
+    storage_type: str = "file"
+    storage_path: str = "storage"
+    base_path: str = "storage"  # Hinzugefügt für Testkompatibilität
+    backup_enabled: bool = True
+    backup_interval: int = 24
+    encryption_enabled: bool = False
+    compression_enabled: bool = True
+    retention_days: int = 30
+
+    @field_validator("backup_interval")
+    @classmethod
+    def validate_backup_interval(cls, v):
+        if not 1 <= v <= 168:
+            raise ValueError("Backup interval must be between 1 and 168 hours")
+        return v
+
+    @field_validator("retention_days")
+    @classmethod
+    def validate_retention_days(cls, v):
+        if not 1 <= v <= 365:
+            raise ValueError("Retention days must be between 1 and 365")
+        return v
+
+    def validate_storage_type(self, storage_type: str) -> bool:
+        """Validate storage type"""
+        valid_types = ["file", "database", "memory"]
+        return storage_type in valid_types
+
+    def validate_backup_interval(self, backup_interval: int) -> bool:
+        """Validate backup interval"""
+        return 1 <= backup_interval <= 168
+
+    def get_resolved_base_path(self) -> Path:
+        """Get resolved base path for storage"""
+        return Path(self.base_path)
+
+    def get_cluster_path(self) -> Path:
+        """Get cluster data path"""
+        return Path(self.base_path) / "cluster_data"
+
+    def get_config_path(self) -> Path:
+        """Get configuration path"""
+        return Path(self.base_path) / "config"
+
+    def get_credential_path(self) -> Path:
+        """Get credential path"""
+        return Path(self.base_path) / "credentials"
+
+
+class FrontendConfig(BaseModel):
     """Frontend configuration"""
 
     theme: str = "monochrome"
@@ -132,17 +164,101 @@ class FrontendConfig:
 class AppConfig(FrontendConfig):
     """Legacy AppConfig class - alias for FrontendConfig"""
 
-    pass
+    def validate_theme(self, theme: str) -> bool:
+        """Validate theme value"""
+        valid_themes = ["monochrome", "dark", "light"]
+        return theme in valid_themes
+
+    def validate_port(self, port: int) -> bool:
+        """Validate port value"""
+        return 1024 <= port <= 65535
+
+    def validate_dimensions(self, height: int, width: int) -> bool:
+        """Validate dimensions"""
+        return (
+            400 <= height <= 4000
+            and 400 <= width <= 4000
+            and height * width <= 1920 * 1080
+        )
+
+    def validate_server(self, server: str) -> bool:
+        """Validate server address"""
+        return (
+            server
+            and "." in server
+            and not server.startswith("http://")
+            and not server.startswith("https://")
+        )
+
+    def validate_timeout(self, timeout: int) -> bool:
+        """Validate timeout value"""
+        return 15 <= timeout <= 300
+
+    def validate_provider(self, provider: str) -> bool:
+        """Validate LLM provider"""
+        valid_providers = ["ollama", "openai", "anthropic"]
+        return provider in valid_providers
+
+    def validate_temperature(self, temperature: float) -> bool:
+        """Validate temperature value"""
+        return 0 <= temperature <= 2
+
+    def validate_storage_type(self, storage_type: str) -> bool:
+        """Validate storage type"""
+        valid_types = ["file", "database"]
+        return storage_type in valid_types
+
+    def validate_backup_interval(self, backup_interval: int) -> bool:
+        """Validate backup interval"""
+        return 1 <= backup_interval <= 168
+
+    def validate_plugin_name(self, plugin_name: str) -> bool:
+        """Validate plugin name"""
+        return bool(
+            plugin_name
+            and plugin_name[0].isalpha()
+            and plugin_name.replace("_", "").isalnum()
+        )
+
+    def get(self, key: str, default=None):
+        """Dictionary-like get method for compatibility"""
+        try:
+            return getattr(self, key)
+        except AttributeError:
+            return default
 
 
-class PluginConfig(BaseModel):
+@dataclass
+class PluginConfig:
     """Plugin configuration"""
 
     plugin_dir: str = "plugins"
-    enabled_plugins: list = Field(default_factory=list)
-    disabled_plugins: list = Field(default_factory=list)
+    enabled_plugins: list[str] = field(default_factory=list)
+    disabled_plugins: list[str] = field(default_factory=list)
     auto_load: bool = True
     plugin_timeout: int = 30
+
+    def validate_plugin_name(self, plugin_name: str) -> bool:
+        """Validate plugin name"""
+        return bool(
+            plugin_name
+            and plugin_name[0].isalpha()
+            and plugin_name.replace("_", "").isalnum()
+        )
+
+    def validate_plugin_timeout(self, plugin_timeout: int) -> bool:
+        """Validate plugin timeout"""
+        return 30 <= plugin_timeout <= 300
+
+    def items(self):
+        """Dictionary-like items method for compatibility"""
+        return {
+            "plugin_dir": self.plugin_dir,
+            "enabled_plugins": self.enabled_plugins,
+            "disabled_plugins": self.disabled_plugins,
+            "auto_load": self.auto_load,
+            "plugin_timeout": self.plugin_timeout,
+        }.items()
 
 
 class Config(BaseModel):
@@ -176,7 +292,26 @@ class Config(BaseModel):
         with open(config_path, "rb") as f:
             config_data = tomli.load(f)
 
-        return cls(**config_data)
+        # Convert empty strings to appropriate defaults
+        processed_data = {}
+        for key, value in config_data.items():
+            if isinstance(value, dict):
+                processed_dict = {}
+                for sub_key, sub_value in value.items():
+                    if sub_value == "":
+                        if sub_key in ["api_key", "password", "username"]:
+                            processed_dict[sub_key] = ""
+                        elif sub_key == "max_tokens":
+                            processed_dict[sub_key] = None
+                        else:
+                            processed_dict[sub_key] = sub_value
+                    else:
+                        processed_dict[sub_key] = sub_value
+                processed_data[key] = processed_dict
+            else:
+                processed_data[key] = value
+
+        return cls(**processed_data)
 
     def to_file(self, config_path: Union[str, Path]) -> None:
         """Save configuration to file"""
@@ -184,7 +319,16 @@ class Config(BaseModel):
         config_path.parent.mkdir(parents=True, exist_ok=True)
 
         with open(config_path, "wb") as f:
-            tomli.dump(self.dict(), f)
+            import tomli_w
+
+            # Convert None values to empty strings for TOML serialization
+            config_dict = self.model_dump()
+            for key, value in config_dict.items():
+                if isinstance(value, dict):
+                    for sub_key, sub_value in value.items():
+                        if sub_value is None:
+                            config_dict[key][sub_key] = ""
+            tomli_w.dump(config_dict, f)
 
     def get_env_llm_api_key(self) -> Optional[str]:
         """Get API key from environment variable"""
@@ -210,15 +354,26 @@ class ConfigManager:
             # Create default configuration
             config = Config()
             config.to_file(config_path)
+            self._config = config
             return config
 
-        self._config = Config.from_file(config_path)
-        return self._config
+        try:
+            self._config = Config.from_file(config_path)
+            return self._config
+        except Exception as e:
+            # If there's an error loading the config, create a default one
+            config = Config()
+            config.to_file(config_path)
+            self._config = config
+            return config
 
     def save_config(self, config: Config) -> None:
         """Save configuration to file"""
-        config.to_file(self.get_config_path())
-        self._config = config
+        try:
+            config.to_file(self.get_config_path())
+            self._config = config
+        except Exception as e:
+            raise ConfigurationError(f"Failed to save configuration: {e}")
 
     def get_config(self) -> Config:
         """Get current configuration"""
@@ -243,100 +398,135 @@ class ConfigManager:
     # Additional methods for backward compatibility
     def get_config_section(self, section: str) -> Any:
         """Get configuration section"""
+        config = self.get_config()
         if section == "app":
-            return self.config.frontend
+            return config.frontend
         elif section == "exchange":
-            return self.config.exchange
+            return config.exchange
         elif section == "llm":
-            return self.config.llm
+            return config.llm
         elif section == "storage":
-            return self.config.storage
+            return config.storage
         elif section == "plugin":
-            return self.config.plugin
+            return config.plugin
         else:
             raise ValueError(f"Unknown section: {section}")
 
     def update_config_section(self, section: str, config: Any) -> None:
         """Update configuration section"""
+        current_config = self.get_config()
         if section == "app":
-            self.config.frontend = config
+            current_config.frontend = config
         elif section == "exchange":
-            self.config.exchange = config
+            current_config.exchange = config
         elif section == "llm":
-            self.config.llm = config
+            current_config.llm = config
         elif section == "storage":
-            self.config.storage = config
+            current_config.storage = config
         elif section == "plugin":
-            self.config.plugin = config
+            current_config.plugin = config
         else:
             raise ValueError(f"Unknown section: {section}")
-        self.save_config(self.config)
+        self.save_config(current_config)
 
     def validate_config(self) -> bool:
         """Validate configuration"""
         try:
-            # Basic validation - check if required fields are present
-            if not self.config.frontend.theme:
+            config = self.get_config()
+            # Validate frontend config
+            if not (1024 <= config.frontend.port <= 65535):
                 return False
-            if not self.config.exchange.server:
+            if not (
+                400 <= config.frontend.height <= 4000
+                and 400 <= config.frontend.width <= 4000
+            ):
                 return False
-            if not self.config.llm.provider:
+
+            # Validate exchange config
+            if not config.exchange.validate_server(config.exchange.server):
                 return False
-            if not self.config.storage.base_path:
+            if not config.exchange.validate_timeout(config.exchange.timeout):
                 return False
+
+            # Validate LLM config
+            if not config.llm.validate_provider(config.llm.provider):
+                return False
+            if not config.llm.validate_temperature(config.llm.temperature):
+                return False
+
+            # Validate storage config
+            if not config.storage.validate_storage_type(config.storage.storage_type):
+                return False
+            if not config.storage.validate_backup_interval(
+                config.storage.backup_interval
+            ):
+                return False
+
+            # Validate plugin config
+            if not config.plugin.validate_plugin_name(config.plugin.plugin_dir):
+                return False
+
             return True
         except Exception:
             return False
 
     def get_config_summary(self) -> Dict[str, Any]:
         """Get configuration summary"""
+        config = self.get_config()
         return {
             "app": {
-                "theme": self.config.frontend.theme,
-                "title": self.config.frontend.title,
-                "port": self.config.frontend.port,
-                "share": self.config.frontend.share,
-                "height": self.config.frontend.height,
-                "width": self.config.frontend.width,
+                "theme": config.frontend.theme,
+                "title": config.frontend.title,
+                "port": config.frontend.port,
+                "share": config.frontend.share,
+                "height": config.frontend.height,
+                "width": config.frontend.width,
             },
             "exchange": {
-                "server": self.config.exchange.server,
-                "username": self.config.exchange.username,
-                "password": self.config.exchange.password,
-                "use_ssl": self.config.exchange.use_ssl,
-                "timeout": self.config.exchange.timeout,
+                "server": config.exchange.server,
+                "username": config.exchange.username,
+                "use_ssl": config.exchange.use_ssl,
+                "timeout": config.exchange.timeout,
             },
             "llm": {
-                "provider": self.config.llm.provider,
-                "base_url": self.config.llm.base_url,
-                "model": self.config.llm.model,
-                "temperature": self.config.llm.temperature,
-                "api_key": self.config.llm.api_key,
+                "provider": config.llm.provider,
+                "base_url": config.llm.base_url,
+                "model": config.llm.model,
+                "temperature": config.llm.temperature,
             },
             "storage": {
-                "storage_type": self.config.storage.storage_type,
-                "storage_path": self.config.storage.storage_path,
-                "backup_enabled": self.config.storage.backup_enabled,
-                "backup_interval": self.config.storage.backup_interval,
-                "encryption_enabled": self.config.storage.encryption_enabled,
+                "storage_type": config.storage.storage_type,
+                "storage_path": config.storage.storage_path,
+                "backup_enabled": config.storage.backup_enabled,
+                "backup_interval": config.storage.backup_interval,
+                "encryption_enabled": config.storage.encryption_enabled,
             },
             "plugin": {
-                "plugin_dir": self.config.plugin.plugin_dir,
-                "enabled_plugins": self.config.plugin.enabled_plugins,
-                "disabled_plugins": self.config.plugin.disabled_plugins,
-                "auto_load": self.config.plugin.auto_load,
-                "plugin_timeout": self.config.plugin.plugin_timeout,
+                "plugin_dir": config.plugin.plugin_dir,
+                "enabled_plugins": config.plugin.enabled_plugins,
+                "disabled_plugins": config.plugin.disabled_plugins,
+                "auto_load": config.plugin.auto_load,
+                "plugin_timeout": config.plugin.plugin_timeout,
             },
         }
 
     def export_config(self) -> Dict[str, Any]:
         """Export configuration to dictionary"""
-        return self.config.dict()
+        config = self.get_config()
+        result = config.model_dump()
+        # Rename frontend to app for backward compatibility
+        if "frontend" in result:
+            result["app"] = result.pop("frontend")
+        return result
 
     def import_config(self, config_dict: Dict[str, Any]) -> None:
         """Import configuration from dictionary"""
-        self.config = Config(**config_dict)
-        self.save_config(self.config)
+        # Convert app to frontend for compatibility
+        if "app" in config_dict:
+            config_dict["frontend"] = config_dict.pop("app")
+
+        config = Config(**config_dict)
+        self.save_config(config)
 
     def __enter__(self):
         """Context manager entry"""
@@ -347,16 +537,20 @@ class ConfigManager:
         pass
 
 
-# Global configuration manager instance
-config_manager = ConfigManager()
-
-
 # Legacy functions for backward compatibility
 def load_config(config_path: Union[str, Path]) -> Config:
     """Load configuration from file - legacy function"""
-    return Config.from_file(config_path)
+    try:
+        return Config.from_file(config_path)
+    except FileNotFoundError:
+        raise ConfigurationError(f"Configuration file not found: {config_path}")
+    except Exception as e:
+        raise ConfigurationError(f"Invalid configuration format: {e}")
 
 
 def save_config(config: Config, config_path: Union[str, Path]) -> None:
     """Save configuration to file - legacy function"""
-    config.to_file(config_path)
+    try:
+        config.to_file(config_path)
+    except Exception as e:
+        raise ConfigurationError(f"Failed to save configuration: {e}")

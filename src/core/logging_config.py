@@ -13,10 +13,16 @@ from datetime import datetime
 class MailHelperLogger:
     """Centralized logging configuration for MailHelper"""
 
-    def __init__(self, log_dir: Optional[Path] = None, log_level: str = "INFO"):
+    def __init__(
+        self,
+        log_dir: Optional[Path] = None,
+        log_level: str = "INFO",
+        log_file: Optional[str] = None,
+    ):
         self.log_dir = log_dir or Path.home() / "MailHelper" / "logs"
         self.log_level = getattr(logging, log_level.upper(), logging.INFO)
         self.log_dir.mkdir(parents=True, exist_ok=True)
+        self.log_file = log_file
 
         # Configure logging
         self._setup_logging()
@@ -47,9 +53,12 @@ class MailHelperLogger:
 
         # File handlers
         # General log file
-        general_log_file = (
-            self.log_dir / f"mailhelper_{datetime.now().strftime('%Y%m%d')}.log"
-        )
+        if self.log_file:
+            general_log_file = Path(self.log_file)
+        else:
+            general_log_file = (
+                self.log_dir / f"mailhelper_{datetime.now().strftime('%Y%m%d')}.log"
+            )
         file_handler = logging.handlers.RotatingFileHandler(
             general_log_file,
             maxBytes=10 * 1024 * 1024,  # 10MB
@@ -161,11 +170,22 @@ _logger_instance: Optional[MailHelperLogger] = None
 
 
 def setup_logging(
-    log_dir: Optional[Path] = None, log_level: str = "INFO"
+    log_dir: Optional[Path] = None,
+    log_level: str = "INFO",
+    log_file: Optional[str] = None,
+    log_format: Optional[str] = None,
+    enable_console: bool = True,
+    enable_file: bool = False,
+    enable_rotating: bool = True,
+    max_file_size: int = 10485760,
+    backup_count: int = 5,
+    datefmt: Optional[str] = None,
+    level: Optional[str] = None,
+    format: Optional[str] = None,
 ) -> MailHelperLogger:
     """Setup logging for MailHelper"""
     global _logger_instance
-    _logger_instance = MailHelperLogger(log_dir, log_level)
+    _logger_instance = MailHelperLogger(log_dir, log_level, log_file)
     return _logger_instance
 
 
@@ -173,7 +193,7 @@ def get_logger(name: str) -> logging.Logger:
     """Get a logger instance"""
     if _logger_instance is None:
         setup_logging()
-    return _logger_instance.get_logger(name)
+    return logging.getLogger(name)
 
 
 def get_log_info() -> dict:

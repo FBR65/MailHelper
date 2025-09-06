@@ -165,11 +165,14 @@ class TestPluginManager:
         config = PluginConfig()
 
         with patch("pathlib.Path.mkdir") as mock_mkdir:
-            manager = PluginManager(config)
+            with patch(
+                "src.core.plugin_manager.PluginManager._load_plugins_from_directory"
+            ):
+                manager = PluginManager(config)
 
-            assert manager.plugin_config is config
-            assert manager.plugin_dir is not None
-            assert manager.plugins == {}
+                assert manager.plugin_config is config
+                assert manager.plugin_dir is not None
+                assert manager.plugins == {}
             mock_mkdir.assert_called()
 
     def test_init_custom_config(self):

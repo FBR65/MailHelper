@@ -9,6 +9,8 @@ from dataclasses import dataclass
 
 from .config import Config, ConfigManager
 from .exceptions import MailHelperException, ConfigurationError
+from .plugin_manager import PluginManager
+from .mail_service import MailService
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +42,8 @@ class MailHelperEngine:
         self.clustering_engine = None
         self.llm_client = None
         self.storage_manager = None
+        self.mail_service = None
+        self.plugin_manager = None
 
         logger.info("MailHelper engine initialized")
 
@@ -64,14 +68,29 @@ class MailHelperEngine:
             error_msg = f"Failed to create storage paths: {str(e)}"
             logger.error(error_msg)
             self.status.last_error = error_msg
+            self.status.storage_ready = False
             raise ConfigurationError(error_msg)
 
     def initialize_exchange_connector(self) -> None:
         """Initialize Exchange connector"""
         try:
-            from ..exchange.connector import ExchangeConnector
+            from ..exchange.connector import ExchangeConnector, ConnectionConfig
 
-            self.exchange_connector = ExchangeConnector(self.config.exchange)
+            # Convert ExchangeConfig to ConnectionConfig
+            exchange_config = self.config.exchange
+            connection_config = ConnectionConfig(
+                email=exchange_config.username,
+                password=exchange_config.password,
+                domain=exchange_config.server.split(".")[0]
+                if exchange_config.server
+                else None,
+                autodiscover=exchange_config.autodiscover,
+                access_type=exchange_config.access_type,
+                timeout=exchange_config.timeout,
+                server_url=exchange_config.server_url,
+            )
+
+            self.exchange_connector = ExchangeConnector(connection_config)
             self.status.exchange_connected = True
             logger.info("Exchange connector initialized")
         except Exception as e:
@@ -128,6 +147,61 @@ class MailHelperEngine:
             self.status.last_error = error_msg
             raise
 
+    def initialize_mail_service(self) -> None:
+        """Initialize mail service"""
+        try:
+            # Create a default mail service config if not available
+            mail_service_config = getattr(self.config, "mail_service", None)
+            if mail_service_config is None:
+                # Create a default config
+                from .mail_service import MailServiceConfig
+
+                mail_service_config = MailServiceConfig(
+                    email="test@example.com",
+                    password="testpass",
+                    domain="example.com",
+                    autodiscover=True,
+                    access_type="delegate",
+                    timeout=300,
+                )
+
+            self.mail_service = MailService(
+                mail_service_config, self.exchange_connector
+            )
+            logger.info("Mail service initialized")
+        except Exception as e:
+            error_msg = f"Failed to initialize mail service: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise
+
+    def initialize_plugin_manager(self) -> None:
+        """Initialize plugin manager"""
+        try:
+            # Create a default plugin config if not available
+            plugin_config = getattr(self.config, "plugins", None)
+            if plugin_config is None:
+                # Create a default config
+                plugin_config = type(
+                    "PluginConfig",
+                    (),
+                    {
+                        "enabled_plugins": [],
+                        "disabled_plugins": [],
+                        "auto_load": True,
+                        "plugin_timeout": 30,
+                        "plugin_dir": "plugins",
+                    },
+                )()
+
+            self.plugin_manager = PluginManager(plugin_config)
+            logger.info("Plugin manager initialized")
+        except Exception as e:
+            error_msg = f"Failed to initialize plugin manager: {str(e)}"
+            logger.error(error_msg)
+            self.status.last_error = error_msg
+            raise
+
     def initialize_all(self) -> None:
         """Initialize all components"""
         try:
@@ -140,6 +214,8 @@ class MailHelperEngine:
             self.initialize_exchange_connector()
             self.initialize_clustering_engine()
             self.initialize_llm_client()
+            self.initialize_mail_service()
+            self.initialize_plugin_manager()
 
             logger.info("All components initialized successfully")
 
@@ -203,7 +279,7 @@ class MailHelperEngine:
 
             # Save any pending data
             if self.storage_manager:
-                self.storage_manager.save_all()
+                self.storage_manager.save_all({}, {}, {})
 
             logger.info("MailHelper engine shutdown completed")
 

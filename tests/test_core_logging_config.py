@@ -56,22 +56,34 @@ class TestSetupLogging:
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = Path(temp_dir) / "test.log"
 
+            # Setup logging
             setup_logging(log_file=log_file)
 
             # Verify logging was configured
-            # This is a basic test - actual logging configuration verification
-            # would require more complex mocking
             assert log_file.exists()
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
 
     def test_setup_logging_with_level(self):
         """Test logging setup with custom level"""
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = Path(temp_dir) / "test.log"
 
-            setup_logging(log_file=log_file, level=logging.DEBUG)
+            # Setup logging
+            setup_logging(log_file=log_file, level="DEBUG")
 
             # Verify logging was configured
             assert log_file.exists()
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
 
     def test_setup_logging_no_file(self):
         """Test logging setup without file"""
@@ -82,16 +94,29 @@ class TestSetupLogging:
         logger = logging.getLogger("test")
         logger.info("Test message")
 
+        # Clean up handlers
+        root_logger = logging.getLogger()
+        for handler in root_logger.handlers[:]:
+            handler.close()
+            root_logger.removeHandler(handler)
+
     def test_setup_logging_with_format(self):
         """Test logging setup with custom format"""
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = Path(temp_dir) / "test.log"
             custom_format = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 
+            # Setup logging
             setup_logging(log_file=log_file, format=custom_format)
 
             # Verify logging was configured
             assert log_file.exists()
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
 
     def test_setup_logging_with_datefmt(self):
         """Test logging setup with custom date format"""
@@ -99,25 +124,39 @@ class TestSetupLogging:
             log_file = Path(temp_dir) / "test.log"
             custom_datefmt = "%Y-%m-%d %H:%M:%S"
 
+            # Setup logging
             setup_logging(log_file=log_file, datefmt=custom_datefmt)
 
             # Verify logging was configured
             assert log_file.exists()
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
 
     def test_setup_logging_with_multiple_handlers(self):
         """Test logging setup with multiple handlers"""
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = Path(temp_dir) / "test.log"
 
+            # Setup logging
             setup_logging(
                 log_file=log_file,
-                level=logging.INFO,
+                level="INFO",
                 enable_console=True,
                 enable_file=True,
             )
 
             # Verify logging was configured
             assert log_file.exists()
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
 
     def test_setup_logging_console_only(self):
         """Test logging setup with console only"""
@@ -128,15 +167,28 @@ class TestSetupLogging:
         logger = logging.getLogger("test")
         logger.info("Test message")
 
+        # Clean up handlers
+        root_logger = logging.getLogger()
+        for handler in root_logger.handlers[:]:
+            handler.close()
+            root_logger.removeHandler(handler)
+
     def test_setup_logging_file_only(self):
         """Test logging setup with file only"""
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = Path(temp_dir) / "test.log"
 
+            # Setup logging
             setup_logging(log_file=log_file, enable_console=False, enable_file=True)
 
             # Verify logging was configured
             assert log_file.exists()
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
 
     def test_setup_logging_invalid_level(self):
         """Test logging setup with invalid level"""
@@ -149,14 +201,27 @@ class TestSetupLogging:
             # Verify logging was configured
             assert log_file.exists()
 
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)
+
     def test_setup_logging_with_existing_file(self):
         """Test logging setup with existing log file"""
         with tempfile.TemporaryDirectory() as temp_dir:
             log_file = Path(temp_dir) / "test.log"
             log_file.write_text("Existing log content\n")
 
+            # Setup logging
             setup_logging(log_file=log_file)
 
             # Verify logging was configured and file exists
             assert log_file.exists()
             # File should still exist (content may be overwritten or appended)
+
+            # Clean up handlers to avoid file lock issues
+            root_logger = logging.getLogger()
+            for handler in root_logger.handlers[:]:
+                handler.close()
+                root_logger.removeHandler(handler)

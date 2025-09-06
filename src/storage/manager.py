@@ -240,12 +240,17 @@ class StorageManager:
 
     def __init__(self, storage_config: CoreStorageConfig):
         self.storage_config = storage_config
-        self.base_path = storage_config.get_resolved_base_path()
+        # Use the storage_path directly instead of get_resolved_base_path
+        self.base_path = (
+            Path(storage_config.storage_path)
+            if storage_config.storage_path
+            else Path("./test_storage")
+        )
 
         # DEBUG: Log initialization parameters
         logger.debug(f"StorageManager initializing with base_path: {self.base_path}")
         logger.debug(
-            f"StorageConfig: base_path={storage_config.base_path}, cluster_dir={storage_config.cluster_dir}"
+            f"StorageConfig: storage_path={storage_config.storage_path}, storage_type={storage_config.storage_type}"
         )
 
         # Create directories if they don't exist
@@ -400,8 +405,23 @@ class StorageManager:
             # Ensure directory exists
             file_path.parent.mkdir(parents=True, exist_ok=True)
 
+            # Convert Mock objects to dicts for serialization
+            def convert_for_serialization(obj):
+                if hasattr(obj, 'to_dict'):
+                    return obj.to_dict()
+                elif isinstance(obj, dict):
+                    return {k: convert_for_serialization(v) for k, v in obj.items()}
+                elif isinstance(obj, list):
+                    return [convert_for_serialization(item) for item in obj]
+                elif hasattr(obj, '__dict__'):
+                    return {k: convert_for_serialization(v) for k, v in obj.__dict__.items()}
+                else:
+                    return obj
+
+            serializable_data = convert_for_serialization(data)
+
             with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
+                json.dump(serializable_data, f, indent=2, ensure_ascii=False)
 
         except Exception as e:
             raise StorageError(f"Failed to save JSON: {str(e)}")

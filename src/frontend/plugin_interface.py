@@ -199,15 +199,12 @@ def create_plugin_interface(plugin_manager: PluginManager) -> gr.Blocks:
                             ],
                             datatype=["str", "str", "str", "str", "bool", "number"],
                             interactive=False,
-                            height=400,
                         )
 
                         refresh_btn = gr.Button("Refresh List", variant="secondary")
 
                     with gr.Column(scale=2):
-                        plugin_details = gr.JSON(
-                            label="Plugin Details", interactive=False
-                        )
+                        plugin_details = gr.JSON(label="Plugin Details")
 
                         plugin_name_input = gr.Textbox(
                             label="Plugin Name", placeholder="Enter plugin name..."
@@ -232,9 +229,7 @@ def create_plugin_interface(plugin_manager: PluginManager) -> gr.Blocks:
                             label="Select Plugin", choices=[]
                         )
 
-                        config_json = gr.JSON(
-                            label="Current Configuration", interactive=False
-                        )
+                        config_json = gr.JSON(label="Current Configuration")
 
                         config_text = gr.Textbox(
                             label="Configuration (JSON)",
@@ -245,9 +240,7 @@ def create_plugin_interface(plugin_manager: PluginManager) -> gr.Blocks:
                         update_config_btn = gr.Button("Update Configuration")
 
                     with gr.Column():
-                        config_schema = gr.JSON(
-                            label="Configuration Schema", interactive=False
-                        )
+                        config_schema = gr.JSON(label="Configuration Schema")
 
                         config_validation = gr.Textbox(
                             label="Validation", interactive=False, lines=2
@@ -268,15 +261,11 @@ def create_plugin_interface(plugin_manager: PluginManager) -> gr.Blocks:
                         install_btn = gr.Button("Install Plugin", variant="primary")
 
                     with gr.Column():
-                        install_result = gr.JSON(
-                            label="Installation Result", interactive=False
-                        )
+                        install_result = gr.JSON(label="Installation Result")
 
                         discover_btn = gr.Button("Discover Plugins")
 
-                        discovered_plugins = gr.JSON(
-                            label="Discovered Plugins", interactive=False
-                        )
+                        discovered_plugins = gr.JSON(label="Discovered Plugins")
 
             # Plugin Hooks Tab
             with gr.TabItem("Plugin Hooks"):
@@ -290,7 +279,6 @@ def create_plugin_interface(plugin_manager: PluginManager) -> gr.Blocks:
                             headers=["Hook Name"],
                             datatype=["str"],
                             interactive=False,
-                            height=300,
                         )
 
                         hook_name_input = gr.Textbox(
@@ -306,7 +294,7 @@ def create_plugin_interface(plugin_manager: PluginManager) -> gr.Blocks:
                             placeholder='{"arg1": "value1", "arg2": "value2"}',
                         )
 
-                        hook_result = gr.JSON(label="Hook Result", interactive=False)
+                        hook_result = gr.JSON(label="Hook Result")
 
         # Event handlers
         def refresh_plugin_list():
