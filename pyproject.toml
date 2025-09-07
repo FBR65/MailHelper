@@ -33,8 +33,12 @@ dependencies = [
     "rich>=13.0.0",
     "click>=8.0.0",
     "python-dotenv>=1.0.0",
-    "pathlib>=1.0.0",
     "typing-extensions>=4.0.0",
+    "onnxruntime>=1.16.0",
+    "transformers>=4.35.0",
+    "numpy>=1.24.0",
+    "pandas>=2.0.0",
+    "libpff-python>=20231205",
 ]
 
 [project.optional-dependencies]

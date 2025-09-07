@@ -1,819 +1,722 @@
-# MailHelper Plugin-Entwicklungsanleitung
+
+# MailHelper - Plugin-Entwicklung
 
 ## Inhaltsverzeichnis
 
-1. [Übersicht](#übersicht)
-2. [Plugin-Architektur](#plugin-architektur)
-3. [Plugin-Typen](#plugin-typen)
-4. [Plugin-Erstellung](#plugin-erstellung)
-5. [Plugin-Konfiguration](#plugin-konfiguration)
-6. [Plugin-Deployment](#plugin-deployment)
-7. [Best Practices](#best-practices)
-8. [Debugging](#debugging)
-9. [Beispiele](#beispiele)
-
----
+- [Übersicht](#übersicht)
+- [Plugin-Architektur](#plugin-architektur)
+- [Plugin-Typen](#plugin-typen)
+- [Plugin-Erstellung](#plugin-erstellung)
+- [Plugin-Konfiguration](#plugin-konfiguration)
+- [Plugin-Deployment](#plugin-deployment)
+- [Best Practices](#best-practices)
+- [Debugging](#debugging)
+- [Beispiele](#beispiele)
 
 ## Übersicht
 
-MailHelper bietet ein flexibles Plugin-System, das es Entwicklern ermöglicht, die Funktionalität der Anwendung zu erweitern. Plugins können verschiedene Aspekte der Mail-Verarbeitung, Benachrichtigungen, Integrationen und mehr abdecken.
-
-### Plugin-Vorteile
-
-- **Modularität**: Funktionen können unabhängig voneinander entwickelt und gewartet werden
-- **Erweiterbarkeit**: Neue Funktionen können ohne Kern-Code-Änderungen hinzugefügt werden
-- **Wiederverwendbarkeit**: Plugins können zwischen verschiedenen Installationen geteilt werden
-- **Isolation**: Fehler in einem Plugin beeinflussen nicht die gesamte Anwendung
-- **Lifecycle-Management**: Plugins können dynamisch geladen, gestartet und gestoppt werden
-
----
+MailHelper bietet ein flexibles und erweiterbares Plugin-System, das es Entwicklern ermöglicht, die Funktionalität der Anwendung zu erweitern und an individuelle Anforderungen anzupassen. Plugins können verschiedene Aspekte der Mail-Verarbeitung, Benachrichtigungen, Integrationen und Automatisierung abdecken.
 
 ## Plugin-Architektur
 
-### Plugin-Basisklasse
-
-Alle Plugins erben von der abstrakten Basisklasse `BasePlugin`:
-
-```python
-from abc import ABC, abstractmethod
-from typing import Dict, Any, Optional, List
-from dataclasses import dataclass, field
-from pathlib import Path
-
-@dataclass
-class PluginInfo:
-    name: str
-    version: str
-    description: str
-    author: str
-    dependencies: List[str] = field(default_factory=list)
-    entry_point: Optional[str] = None
-    config_schema: Optional[Dict[str, Any]] = None
-    enabled: bool = True
-    priority: int = 0
-
-class BasePlugin(ABC):
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
-        self.config = config or {}
-        self.name = self.__class__.__name__
-        self.enabled = True
-        self.plugin_dir = Path(__file__).parent
-    
-    @abstractmethod
-    def initialize(self) -> bool:
-        """Initialisiert das Plugin. Gibt True bei Erfolg zurück."""
-        pass
-    
-    @abstractmethod
-    def execute(self, *args, **kwargs) -> Any:
-        """Führt die Hauptlogik des Plugins aus."""
-        pass
-    
-    def cleanup(self) -> None:
-        """Räumt Ressourcen auf, wenn das Plugin deaktiviert wird."""
-        pass
-    
-    def get_info(self) -> PluginInfo:
-        """Gibt Informationen über das Plugin zurück."""
-        return PluginInfo(
-            name=self.name,
-            version="1.0.0",
-            description="Base plugin",
-            author="Unknown",
-        )
-```
-
 ### Plugin-Manager
 
-Der `PluginManager` verwaltet den Lebenszyklus aller Plugins:
+Der [`PluginManager`](src/core/plugin_manager.py:77) ist zentral für das Plugin-System verantwortlich:
 
 ```python
-class PluginManager:
-    def __init__(self, plugin_dir: Optional[Path] = None):
-        self.plugin_dir = plugin_dir or Path(__file__).parent.parent / "plugins"
-        self.plugins: Dict[str, BasePlugin] = {}
-        self.plugin_configs: Dict[str, PluginConfig] = {}
-        self.plugin_info: Dict[str, PluginInfo] = {}
-        self.hooks: Dict[str, List[Callable]] = {}
-    
-    def _load_plugins(self) -> None:
-        """Lädt alle Plugins aus dem Plugin-Verzeichnis."""
-        # Implementierung des Plugin-Ladevorgangs
-    
-    def register_hook(self, hook_name: str, callback: Callable) -> None:
-        """Registriert eine Callback-Funktion für einen Hook."""
-    
-    def execute_hook(self, hook_name: str, *args, **kwargs) -> List[Any]:
-        """Führt alle Callbacks für einen Hook aus."""
+from src.core.plugin_manager import PluginManager
+
+# Plugin-Manager initialisieren
+plugin_manager = PluginManager()
+
+# Plugins laden
+plugin_manager.load_plugins()
+
+# Plugin ausführen
+result = plugin_manager.execute_plugin("plugin_name", *args, **kwargs)
 ```
 
----
+### Plugin-Lifecycle
+
+Plugins durchlaufen einen definierten Lebenszyklus:
+
+1. **Discovery**: Plugins werden im Plugin-Verzeichnis gefunden
+2. **Loading**: Plugins werden geladen und instanziiert
+3. **Initialization**: Plugins werden initialisiert (`initialize()`)
+4. **Execution**: Plugins werden ausgeführt (`execute()`)
+5. **Cleanup**: Plugins werden bereinigt (`cleanup()`)
+6. **Unloading**: Plugins werden entladen
+
+### Plugin-Verzeichnis
+
+Standardmäßig befindet sich das Plugin-Verzeichnis im `plugins/`-Ordner:
+
+```
+mailhelper/
+├── plugins/
+│   ├── __init__.py
+│   ├── example_plugin.py
+│   ├── mail_analyzer.py
+│   └── notification_plugin.py
+├── src/
+│   └── core/
+│       └── plugin_manager.py
+└── config/
+    └── default.toml
+```
 
 ## Plugin-Typen
 
-### 1. MailProcessorPlugin
+### BasePlugin
 
-Verarbeitet Mails basierend auf verschiedenen Kriterien.
+Die Basisklasse für alle Plugins:
+
+```python
+from src.core.plugin_manager import BasePlugin, PluginInfo
+
+class MyPlugin(BasePlugin):
+    def initialize(self) -> bool:
+        """Initialisiert das Plugin"""
+        return True
+    
+    def execute(self, *args, **kwargs) -> Any:
+        """Führt die Hauptlogik des Plugins aus"""
+        return {"result": "success"}
+    
+    def cleanup(self) -> None:
+        """Räumt Ressourcen auf"""
+        pass
+    
+    def get_info(self) -> PluginInfo:
+        """Gibt Plugin-Informationen zurück"""
+        return PluginInfo(
+            name="MyPlugin",
+            version="1.0.0",
+            description="Mein Plugin",
+            author="Mein Name",
+            dependencies=[]
+        )
+```
+
+### MailProcessorPlugin
+
+Plugins zur Verarbeitung von Mails:
 
 ```python
 from src.core.plugin_manager import MailProcessorPlugin
 
 class MailAnalyzerPlugin(MailProcessorPlugin):
-    def initialize(self) -> bool:
-        # Initialisierung des Analyzers
-        self.analyzer = SentimentAnalyzer()
-        return True
-    
     def process_mail(self, mail_data: Dict[str, Any]) -> Dict[str, Any]:
-        # Mail analysieren
-        sentiment = self.analyzer.analyze(mail_data['body'])
+        """Verarbeitet eine einzelne Mail"""
+        # Mail-Analyse durchführen
+        analysis = self.analyze_mail(mail_data)
         
-        # Ergebnisse hinzufügen
-        mail_data['analysis'] = {
-            'sentiment': sentiment,
-            'keywords': self.extract_keywords(mail_data['body']),
-            'urgency': self.calculate_urgency(mail_data)
-        }
+        # Analyse-Ergebnisse hinzufügen
+        mail_data["analysis"] = analysis
         
         return mail_data
+    
+    def process_mails(self, mails: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Verarbeitet eine Liste von Mails"""
+        processed_mails = []
+        
+        for mail in mails:
+            processed_mail = self.process_mail(mail)
+            processed_mails.append(processed_mail)
+        
+        return processed_mails
 ```
 
-### 2. NotificationPlugin
+### NotificationPlugin
 
-Sendet Benachrichtigungen bei verschiedenen Ereignissen.
+Plugins zur Benachrichtigung:
 
 ```python
 from src.core.plugin_manager import NotificationPlugin
 
 class EmailNotificationPlugin(NotificationPlugin):
-    def initialize(self) -> bool:
-        # E-Mail-Client initialisieren
-        self.email_client = SMTPClient(
-            host=self.config.get('smtp_host'),
-            port=self.config.get('smtp_port', 587)
-        )
-        return True
+    def send_notification(self, message: str, **kwargs) -> bool:
+        """Sendet eine Benachrichtigung per E-Mail"""
+        try:
+            # E-Mail-Logik
+            self.send_email(message, **kwargs)
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to send notification: {e}")
+            return False
     
-    def get_notification_channels(self) -> List[str]:
-        return ['email', 'desktop']
-    
-    def send_notification(self, message: str, channel: str = 'email', **kwargs) -> bool:
-        if channel == 'email':
-            return self.send_email_notification(message, **kwargs)
-        elif channel == 'desktop':
-            return self.send_desktop_notification(message)
-        return False
-```
-
-### 3. Hook-Plugin
-
-Reagiert auf bestimmte Ereignisse im System.
-
-```python
-from src.core.plugin_manager import BasePlugin
-
-class AutoArchivePlugin(BasePlugin):
-    def initialize(self) -> bool:
-        # Hook für neue Mails registrieren
-        self.plugin_manager.register_hook('on_new_mail', self.handle_new_mail)
-        return True
-    
-    def handle_new_mail(self, mail_data: Dict[str, Any]) -> None:
-        # Automatisches Archivieren
-        if self.should_archive(mail_data):
-            self.archive_mail(mail_data)
-    
-    def should_archive(self, mail_data: Dict[str, Any]) -> bool:
-        # Logik zur Entscheidung, ob Mail archiviert werden soll
-        return (
-            'archiv' in mail_data['subject'].lower() or
-            'archiv' in mail_data['body'].lower()
-        )
-```
-
-### 4. IntegrationPlugin
-
-Integriert externe Dienste und APIs.
-
-```python
-from src.core.plugin_manager import BasePlugin
-
-class SlackIntegrationPlugin(BasePlugin):
-    def initialize(self) -> bool:
-        # Slack-Client initialisieren
-        self.slack_client = WebClient(token=self.config.get('slack_token'))
-        return True
-    
-    def execute(self, *args, **kwargs) -> Any:
-        # Slack-Nachricht senden
-        message = kwargs.get('message', '')
-        channel = kwargs.get('channel', '#general')
+    def send_bulk_notification(self, messages: List[str], **kwargs) -> List[bool]:
+        """Sendet mehrere Benachrichtigungen"""
+        results = []
         
-        return self.slack_client.chat_postMessage(
-            channel=channel,
-            text=message
-        )
+        for message in messages:
+            result = self.send_notification(message, **kwargs)
+            results.append(result)
+        
+        return results
 ```
 
----
+### HookPlugin
+
+Plugins, die auf Systemereignisse reagieren:
+
+```python
+from src.core.plugin_manager import HookPlugin
+
+class LoggingHookPlugin(HookPlugin):
+    def on_mail_received(self, mail_data: Dict[str, Any]) -> None:
+        """Wird aufgerufen, wenn eine Mail empfangen wird"""
+        self.logger.info(f"Mail received: {mail_data['subject']}")
+    
+    def on_mail_processed(self, mail_data: Dict[str, Any]) -> None:
+        """Wird aufgerufen, wenn eine Mail verarbeitet wurde"""
+        self.logger.info(f"Mail processed: {mail_data['subject']}")
+    
+    def on_clustering_completed(self, clusters: Dict[str, Any]) -> None:
+        """Wird aufgerufen, wenn Clustering abgeschlossen ist"""
+        self.logger.info(f"Clustering completed: {len(clusters)} clusters")
+```
+
+### IntegrationPlugin
+
+Plugins zur Integration externer Dienste:
+
+```python
+from src.core.plugin_manager import IntegrationPlugin
+
+class SlackIntegrationPlugin(IntegrationPlugin):
+    def connect(self) -> bool:
+        """Stellt Verbindung zu Slack her"""
+        try:
+            self.slack_client = WebClient(token=self.config.get("slack_token"))
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to connect to Slack: {e}")
+            return False
+    
+    def send_message(self, channel: str, message: str) -> bool:
+        """Sendet eine Nachricht an Slack"""
+        try:
+            self.slack_client.chat_postMessage(channel=channel, text=message)
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to send message: {e}")
+            return False
+```
 
 ## Plugin-Erstellung
 
-### Schritt 1: Plugin-Struktur erstellen
+### Schritt-für-Schritt-Anleitung
 
-```
-my_plugin/
-├── __init__.py
-├── plugin.py          # Haupt-Plugin-Datei
-├── config.py          # Plugin-Konfiguration
-├── utils.py           # Hilfsfunktionen
-└── requirements.txt   # Plugin-spezifische Abhängigkeiten
-```
-
-### Schritt 2: Plugin-Klasse erstellen
+#### 1. Plugin-Struktur erstellen
 
 ```python
-# my_plugin/plugin.py
+# my_plugin.py
 from typing import Dict, Any, List
 from src.core.plugin_manager import BasePlugin, PluginInfo
 
 class MyPlugin(BasePlugin):
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
-        self.initialized = False
+        self.logger = self.get_logger("my_plugin")
     
     def initialize(self) -> bool:
-        """Initialisiert das Plugin."""
+        """Initialisiert das Plugin"""
         try:
             # Plugin-spezifische Initialisierung
-            self.setup_database()
-            self.load_config()
-            self.initialized = True
+            self.setup_resources()
             return True
         except Exception as e:
-            print(f"Plugin-Initialisierung fehlgeschlagen: {e}")
+            self.logger.error(f"Failed to initialize plugin: {e}")
             return False
     
     def execute(self, *args, **kwargs) -> Any:
-        """Führt die Hauptlogik aus."""
-        if not self.initialized:
-            raise RuntimeError("Plugin nicht initialisiert")
-        
-        # Plugin-spezifische Logik
-        action = kwargs.get('action')
-        
-        if action == 'analyze':
-            return self.analyze_data(args[0])
-        elif action == 'process':
-            return self.process_data(args[0])
-        else:
-            raise ValueError(f"Unbekannte Aktion: {action}")
+        """Führt die Hauptlogik des Plugins aus"""
+        try:
+            # Plugin-spezifische Logik
+            result = self.do_execute(*args, **kwargs)
+            return result
+        except Exception as e:
+            self.logger.error(f"Failed to execute plugin: {e}")
+            raise
+    
+    def cleanup(self) -> None:
+        """Räumt Ressourcen auf"""
+        try:
+            # Plugin-spezifische Cleanup-Logik
+            self.cleanup_resources()
+        except Exception as e:
+            self.logger.error(f"Failed to cleanup plugin: {e}")
     
     def get_info(self) -> PluginInfo:
-        """Gibt Plugin-Informationen zurück."""
+        """Gibt Plugin-Informationen zurück"""
         return PluginInfo(
             name="MyPlugin",
             version="1.0.0",
-            description="Ein Beispiel-Plugin für MailHelper",
-            author="Ihr Name",
-            dependencies=[],
-            config_schema=self.get_config_schema()
+            description="Mein Plugin zur Verarbeitung von Mails",
+            author="Mein Name",
+            dependencies=[]
         )
     
-    def get_config_schema(self) -> Dict[str, Any]:
-        """Definiert das Schema für die Plugin-Konfiguration."""
-        return {
-            "type": "object",
-            "properties": {
-                "api_key": {
-                    "type": "string",
-                    "description": "API-Schlüssel für den externen Dienst"
-                },
-                "timeout": {
-                    "type": "number",
-                    "default": 30,
-                    "description": "Timeout in Sekunden"
-                },
-                "enabled_features": {
-                    "type": "array",
-                    "items": {"type": "string"},
-                    "default": ["feature1", "feature2"]
-                }
-            },
-            "required": ["api_key"]
-        }
+    def setup_resources(self) -> None:
+        """Richtet Ressourcen ein"""
+        pass
     
-    def validate_config(self, config: Dict[str, Any]) -> bool:
-        """Validiert die Plugin-Konfiguration."""
-        schema = self.get_config_schema()
+    def cleanup_resources(self) -> None:
+        """Räumt Ressourcen auf"""
+        pass
+    
+    def do_execute(self, *args, **kwargs) -> Any:
+        """Führt die Hauptlogik aus"""
+        return {"result": "success"}
+```
+
+#### 2. Plugin registrieren
+
+```python
+# plugins/__init__.py
+from .my_plugin import MyPlugin
+
+__all__ = ["MyPlugin"]
+```
+
+#### 3. Plugin konfigurieren
+
+```toml
+# config/default.toml
+[plugin]
+plugin_dir = "plugins"
+enabled_plugins = ["MyPlugin"]
+disabled_plugins = []
+auto_load = true
+plugin_timeout = 30
+
+# Plugin-spezifische Konfiguration
+[plugin.MyPlugin]
+setting1 = "value1"
+setting2 = 42
+setting3 = true
+```
+
+### Plugin-Konfiguration
+
+#### Konfigurationszugriff
+
+Plugins können auf ihre Konfiguration zugreifen:
+
+```python
+class MyPlugin(BasePlugin):
+    def initialize(self) -> bool:
+        # Konfigurationswerte abrufen
+        setting1 = self.config.get("setting1", "default_value")
+        setting2 = self.config.get("setting2", 0)
+        setting3 = self.config.get("setting3", False)
         
-        # Einfache Validierung
-        if "api_key" not in config:
-            return False
-        
-        if "timeout" in config and not isinstance(config["timeout"], (int, float)):
+        # Konfigurationsvalidierung
+        if not self.validate_config():
             return False
         
         return True
     
-    def setup_database(self) -> None:
-        """Richtet die Datenbankverbindung ein."""
-        # Datenbank-Initialisierung
-        pass
-    
-    def load_config(self) -> None:
-        """Lädt die Plugin-Konfiguration."""
-        # Konfigurationslade-Logik
-        pass
-    
-    def analyze_data(self, data: Any) -> Dict[str, Any]:
-        """Analysiert die übergebenen Daten."""
-        # Analyse-Logik
-        return {"result": "analysis_complete"}
-    
-    def process_data(self, data: Any) -> Dict[str, Any]:
-        """Verarbeitet die übergebenen Daten."""
-        # Verarbeitungs-Logik
-        return {"result": "processing_complete"}
-```
-
-### Schritt 3: Plugin-Konfiguration
-
-```python
-# my_plugin/config.py
-from typing import Dict, Any
-import json
-
-class PluginConfig:
-    def __init__(self, config_file: str = "config.json"):
-        self.config_file = config_file
-        self.config = self.load_config()
-    
-    def load_config(self) -> Dict[str, Any]:
-        """Lädt die Konfiguration aus der Datei."""
-        try:
-            with open(self.config_file, 'r') as f:
-                return json.load(f)
-        except FileNotFoundError:
-            return self.get_default_config()
-    
-    def save_config(self) -> None:
-        """Speichert die Konfiguration in der Datei."""
-        with open(self.config_file, 'w') as f:
-            json.dump(self.config, f, indent=2)
-    
-    def get_default_config(self) -> Dict[str, Any]:
-        """Gibt die Standardkonfiguration zurück."""
-        return {
-            "api_key": "",
-            "timeout": 30,
-            "enabled_features": ["feature1", "feature2"]
-        }
-    
-    def get(self, key: str, default: Any = None) -> Any:
-        """Gibt einen Konfigurationswert zurück."""
-        return self.config.get(key, default)
-    
-    def set(self, key: str, value: Any) -> None:
-        """Setzt einen Konfigurationswert."""
-        self.config[key] = value
-        self.save_config()
-```
-
-### Schritt 4: Hilfsfunktionen
-
-```python
-# my_plugin/utils.py
-import re
-from typing import List, Dict, Any
-from datetime import datetime
-
-def extract_keywords(text: str, max_keywords: int = 10) -> List[str]:
-    """Extrahiert Schlüsselwörter aus Text."""
-    # Einfache Schlüsselwort-Extraktion
-    words = re.findall(r'\b\w+\b', text.lower())
-    word_freq = {}
-    
-    for word in words:
-        if len(word) > 3:  # Nur Wörter mit mehr als 3 Buchstaben
-            word_freq[word] = word_freq.get(word, 0) + 1
-    
-    # Sortieren und Top-Schlüsselwörter zurückgeben
-    sorted_words = sorted(word_freq.items(), key=lambda x: x[1], reverse=True)
-    return [word for word, freq in sorted_words[:max_keywords]]
-
-def format_date(date: datetime) -> str:
-    """Formatiert ein Datum als String."""
-    return date.strftime("%Y-%m-%d %H:%M:%S")
-
-def validate_email(email: str) -> bool:
-    """Validiert eine E-Mail-Adresse."""
-    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-    return re.match(pattern, email) is not None
-```
-
-### Schritt 5: Plugin-Registrierung
-
-```python
-# my_plugin/__init__.py
-from .plugin import MyPlugin
-
-__all__ = ['MyPlugin']
-
-# Plugin-Instanz erstellen
-plugin_instance = MyPlugin()
-```
-
----
-
-## Plugin-Konfiguration
-
-### Konfigurationsdatei
-
-Plugins können ihre eigene Konfigurationsdatei haben:
-
-```json
-{
-  "api_key": "your-api-key-here",
-  "timeout": 30,
-  "enabled_features": ["feature1", "feature2"],
-  "settings": {
-    "auto_save": true,
-    "max_results": 100
-  }
-}
-```
-
-### Konfigurations-Management
-
-```python
-class ConfigurablePlugin(BasePlugin):
-    def __init__(self, config: Dict[str, Any] = None):
-        super().__init__(config)
-        self.plugin_config = self.load_plugin_config()
-    
-    def load_plugin_config(self) -> Dict[str, Any]:
-        """Lädt die Plugin-spezifische Konfiguration."""
-        config_path = self.plugin_dir / "config.json"
+    def validate_config(self) -> bool:
+        """Validiert die Plugin-Konfiguration"""
+        required_settings = ["setting1", "setting2"]
         
-        try:
-            with open(config_path, 'r') as f:
-                return json.load(f)
-        except FileNotFoundError:
-            return self.get_default_config()
-    
-    def save_plugin_config(self) -> None:
-        """Speichert die Plugin-Konfiguration."""
-        config_path = self.plugin_dir / "config.json"
+        for setting in required_settings:
+            if setting not in self.config:
+                self.logger.error(f"Missing required setting: {setting}")
+                return False
         
-        with open(config_path, 'w') as f:
-            json.dump(self.plugin_config, f, indent=2)
-    
-    def get_default_config(self) -> Dict[str, Any]:
-        """Gibt die Standardkonfiguration zurück."""
-        return {
-            "enabled": True,
-            "settings": {
-                "auto_save": True,
-                "max_results": 100
-            }
-        }
+        return True
 ```
 
-### Konfigurations-Validierung
+#### Umgebungsvariablen
+
+Plugins können Umgebungsvariablen verwenden:
 
 ```python
-from pydantic import BaseModel, validator
+import os
 
-class PluginSettings(BaseModel):
-    api_key: str
-    timeout: int = 30
-    max_results: int = 100
-    enabled_features: List[str] = []
-    
-    @validator('timeout')
-    def validate_timeout(cls, v):
-        if v <= 0:
-            raise ValueError('Timeout muss größer als 0 sein')
-        return v
-    
-    @validator('max_results')
-    def validate_max_results(cls, v):
-        if v <= 0 or v > 1000:
-            raise ValueError('max_results muss zwischen 1 und 1000 liegen')
-        return v
-
-class ValidatedPlugin(BasePlugin):
-    def __init__(self, config: Dict[str, Any] = None):
-        super().__init__(config)
-        self.settings = self.validate_and_load_config()
-    
-    def validate_and_load_config(self) -> PluginSettings:
-        """Validiert und lädt die Konfiguration."""
-        try:
-            return PluginSettings(**self.config)
-        except Exception as e:
-            print(f"Konfigurationsfehler: {e}")
-            return PluginSettings()
-```
-
----
-
-## Plugin-Deployment
-
-### Plugin-Installation
-
-#### Methode 1: Manuelle Installation
-
-```bash
-# Plugin-Verzeichnis erstellen
-mkdir -p ~/.mailhelper/plugins
-
-# Plugin kopieren
-cp -r my_plugin ~/.mailhelper/plugins/
-
-# Plugin aktivieren in config.toml
-[plugins]
-my_plugin = { enabled = true, priority = 10 }
-```
-
-#### Methode 2: Über die Weboberfläche
-
-1. Öffnen Sie die MailHelper-Oberfläche
-2. Gehen Sie zum Tab "Plugins"
-3. Klicken Sie auf "Plugin installieren"
-4. Wählen Sie die Plugin-Datei aus
-5. Konfigurieren Sie das Plugin
-6. Aktivieren Sie das Plugin
-
-#### Methode 3: Über die CLI
-
-```bash
-# Plugin installieren
-mailhelper plugin install my_plugin.zip
-
-# Plugin aktivieren
-mailhelper plugin enable my_plugin
-
-# Plugin deaktivieren
-mailhelper plugin disable my_plugin
-
-# Plugin deinstallieren
-mailhelper plugin uninstall my_plugin
+class MyPlugin(BasePlugin):
+    def initialize(self) -> bool:
+        # Umgebungsvariablen abrufen
+        api_key = os.getenv("MY_PLUGIN_API_KEY")
+        if not api_key:
+            self.logger.error("API key not found in environment variables")
+            return False
+        
+        # Konfiguration mit Umgebungsvariablen überschreiben
+        self.config["api_key"] = api_key
+        
+        return True
 ```
 
 ### Plugin-Abhängigkeiten
 
-```python
-# requirements.txt
-requests>=2.25.0
-pandas>=1.3.0
-numpy>=1.21.0
-
-# setup.py
-from setuptools import setup, find_packages
-
-setup(
-    name="my_plugin",
-    version="1.0.0",
-    packages=find_packages(),
-    install_requires=[
-        "requests>=2.25.0",
-        "pandas>=1.3.0",
-        "numpy>=1.21.0"
-    ],
-    entry_points={
-        "mailhelper.plugins": [
-            "my_plugin = my_plugin:MyPlugin"
-        ]
-    }
-)
-```
-
-### Plugin-Paketierung
-
-```bash
-# Plugin als Wheel packen
-python setup.py bdist_wheel
-
-# Plugin als Tarball packen
-python setup.py sdist
-
-# Installation des Pakets
-pip install dist/my_plugin-1.0.0-py3-none-any.whl
-```
-
----
-
-## Best Practices
-
-### 1. Plugin-Struktur
-
-```
-mein_plugin/
-├── __init__.py          # Plugin-Export
-├── plugin.py            # Haupt-Plugin-Logik
-├── models.py            # Datenmodelle
-├── services.py          # Dienste und APIs
-├── utils.py             # Hilfsfunktionen
-├── config.py            # Konfigurationsmanagement
-├── requirements.txt     # Abhängigkeiten
-├── setup.py             # Paketkonfiguration
-├── README.md            # Plugin-Dokumentation
-└── tests/               # Tests
-    ├── __init__.py
-    ├── test_plugin.py
-    └── test_utils.py
-```
-
-### 2. Fehlerbehandlung
+Plugins können Abhängigkeiten zu anderen Plugins haben:
 
 ```python
-class RobustPlugin(BasePlugin):
-    def execute(self, *args, **kwargs) -> Any:
-        try:
-            # Hauptlogik
-            return self.safe_execute(*args, **kwargs)
-        except Exception as e:
-            # Fehler protokollieren
-            self.logger.error(f"Plugin-Fehler: {e}")
-            
-            # Fehler an Hook weiterleiten
-            self.plugin_manager.execute_hook('on_plugin_error', {
-                'plugin': self.name,
-                'error': str(e),
-                'args': args,
-                'kwargs': kwargs
-            })
-            
-            raise
-    
-    def safe_execute(self, *args, **kwargs) -> Any:
-        """Sichere Ausführung der Plugin-Logik."""
-        # Implementierung
-        pass
-```
-
-### 3. Logging
-
-```python
-import logging
-from src.core.logging_config import get_logger
-
-class LoggingPlugin(BasePlugin):
+class MyPlugin(BasePlugin):
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
-        self.logger = get_logger(f"plugins.{self.name}")
+        self.dependent_plugin = None
     
-    def execute(self, *args, **kwargs) -> Any:
-        self.logger.info(f"Plugin {self.name} wird ausgeführt")
+    def initialize(self) -> bool:
+        # Abhängigkeiten prüfen
+        if not self.check_dependencies():
+            return False
         
-        try:
-            result = self.do_execute(*args, **kwargs)
-            self.logger.info(f"Plugin {self.name} erfolgreich abgeschlossen")
-            return result
-        except Exception as e:
-            self.logger.error(f"Plugin {self.name} fehlgeschlagen: {e}")
-            raise
-    
-    def do_execute(self, *args, **kwargs) -> Any:
-        """Tatsächliche Ausführungslogik."""
-        pass
-```
-
-### 4. Performance-Optimierung
-
-```python
-class PerformancePlugin(BasePlugin):
-    def __init__(self, config: Dict[str, Any] = None):
-        super().__init__(config)
-        self.cache = {}
-        self.cache_ttl = config.get('cache_ttl', 3600)
-    
-    def execute(self, *args, **kwargs) -> Any:
-        # Cache-Check
-        cache_key = self.get_cache_key(*args, **kwargs)
+        # Abhängige Plugins initialisieren
+        self.dependent_plugin = self.plugin_manager.get_plugin("DependentPlugin")
+        if not self.dependent_plugin:
+            self.logger.error("Failed to load dependent plugin")
+            return False
         
-        if cache_key in self.cache:
-            cached_result, timestamp = self.cache[cache_key]
-            
-            # Prüfen, ob Cache noch gültig ist
-            if time.time() - timestamp < self.cache_ttl:
-                self.logger.debug("Cache-Treffer")
-                return cached_result
+        return True
+    
+    def check_dependencies(self) -> bool:
+        """Prüft, ob alle Abhängigkeiten erfüllt sind"""
+        required_plugins = ["DependentPlugin"]
         
-        # Neue Berechnung
-        result = self.compute_result(*args, **kwargs)
+        for plugin_name in required_plugins:
+            if not self.plugin_manager.is_plugin_loaded(plugin_name):
+                self.logger.error(f"Required plugin not loaded: {plugin_name}")
+                return False
         
-        # Im Cache speichern
-        self.cache[cache_key] = (result, time.time())
-        
-        return result
-    
-    def get_cache_key(self, *args, **kwargs) -> str:
-        """Erstellt einen eindeutigen Cache-Key."""
-        import hashlib
-        key_str = f"{args}-{kwargs}"
-        return hashlib.md5(key_str.encode()).hexdigest()
-```
-
-### 5. Testing
-
-```python
-import unittest
-from unittest.mock import Mock, patch
-from my_plugin import MyPlugin
-
-class TestMyPlugin(unittest.TestCase):
-    def setUp(self):
-        self.plugin = MyPlugin()
-    
-    def test_initialization(self):
-        """Testet die Plugin-Initialisierung."""
-        result = self.plugin.initialize()
-        self.assertTrue(result)
-    
-    def test_execution(self):
-        """Testet die Plugin-Ausführung."""
-        test_data = {"test": "data"}
-        result = self.plugin.execute("analyze", data=test_data)
-        self.assertIn("result", result)
-    
-    def test_config_validation(self):
-        """Testet die Konfigurationsvalidierung."""
-        valid_config = {"api_key": "test-key"}
-        invalid_config = {"api_key": ""}
-        
-        self.assertTrue(self.plugin.validate_config(valid_config))
-        self.assertFalse(self.plugin.validate_config(invalid_config))
-    
-    @patch('my_plugin.external_api.call')
-    def test_external_api_call(self, mock_call):
-        """Testet externe API-Aufrufe."""
-        mock_call.return_value = {"success": True}
-        
-        result = self.plugin.execute("external_call", endpoint="test")
-        
-        mock_call.assert_called_once_with("test")
-        self.assertEqual(result, {"success": True})
-
-if __name__ == '__main__':
-    unittest.main()
-```
-
-### 6. Versionierung
-
-```python
-# Versionierung im Plugin
-__version__ = "1.0.0"
-
-class VersionedPlugin(BasePlugin):
-    def __init__(self, config: Dict[str, Any] = None):
-        super().__init__(config)
-        self.version = __version__
-    
-    def get_info(self) -> PluginInfo:
-        info = super().get_info()
-        info.version = self.version
-        return info
-    
-    def check_compatibility(self, app_version: str) -> bool:
-        """Prüft die Kompatibilität mit der App-Version."""
-        # Einfache Versionskompatibilitätsprüfung
-        return self.is_compatible_version(app_version)
-    
-    def is_compatible_version(self, app_version: str) -> bool:
-        """Prüft, ob die Version kompatibel ist."""
-        # Implementierung der Versionsprüfung
         return True
 ```
 
----
+## Plugin-Konfiguration
+
+### Plugin-Konfigurationsdatei
+
+Plugins können ihre eigene Konfigurationsdatei haben:
+
+```python
+import toml
+from pathlib import Path
+
+class MyPlugin(BasePlugin):
+    def __init__(self, config: Dict[str, Any] = None):
+        super().__init__(config)
+        self.plugin_config = {}
+    
+    def initialize(self) -> bool:
+        # Plugin-Konfigurationsdatei laden
+        config_path = Path("config/plugins/my_plugin.toml")
+        
+        if config_path.exists():
+            try:
+                with open(config_path, "r", encoding="utf-8") as f:
+                    self.plugin_config = toml.load(f)
+            except Exception as e:
+                self.logger.error(f"Failed to load plugin config: {e}")
+                return False
+        
+        return True
+```
+
+### Konfigurationsvalidierung
+
+Plugins können ihre Konfiguration validieren:
+
+```python
+from pydantic import BaseModel, Field
+
+class PluginConfig(BaseModel):
+    api_key: str = Field(..., description="API key for external service")
+    timeout: int = Field(30, ge=1, le=300, description="Request timeout in seconds")
+    max_retries: int = Field(3, ge=0, le=10, description="Maximum retry attempts")
+
+class MyPlugin(BasePlugin):
+    def __init__(self, config: Dict[str, Any] = None):
+        super().__init__(config)
+        self.plugin_config = None
+    
+    def initialize(self) -> bool:
+        try:
+            # Konfiguration mit Pydantic validieren
+            self.plugin_config = PluginConfig(**self.config)
+            return True
+        except Exception as e:
+            self.logger.error(f"Invalid plugin configuration: {e}")
+            return False
+```
+
+## Plugin-Deployment
+
+### Plugin-Paket erstellen
+
+Plugins können als Python-Paket verteilt werden:
+
+```
+my_mailhelper_plugin/
+├── setup.py
+├── pyproject.toml
+├── my_plugin/
+│   ├── __init__.py
+│   ├── main.py
+│   └── config.py
+└── README.md
+```
+
+#### setup.py
+
+```python
+from setuptools import setup, find_packages
+
+setup(
+    name="my-mailhelper-plugin",
+    version="1.0.0",
+    description="My MailHelper Plugin",
+    author="My Name",
+    author_email="my.email@example.com",
+    packages=find_packages(),
+    install_requires=[
+        "mailhelper>=0.1.0",
+        "requests>=2.25.0",
+    ],
+    entry_points={
+        "mailhelper.plugins": [
+            "my_plugin = my_plugin.main:MyPlugin",
+        ],
+    },
+    classifiers=[
+        "Development Status :: 4 - Beta",
+        "Intended Audience :: Developers",
+        "License :: OSI Approved :: MIT License",
+        "Programming Language :: Python :: 3",
+        "Programming Language :: Python :: 3.11",
+        "Programming Language :: Python :: 3.12",
+    ],
+)
+```
+
+#### pyproject.toml
+
+```toml
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "my-mailhelper-plugin"
+version = "1.0.0"
+description = "My MailHelper Plugin"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mailhelper>=0.1.0",
+    "requests>=2.25.0",
+]
+
+[project.entry-points."mailhelper.plugins"]
+my_plugin = "my_plugin.main:MyPlugin"
+```
+
+### Plugin-Installation
+
+#### Lokale Installation
+
+```bash
+# Plugin im Plugin-Verzeichnis installieren
+cd mailhelper/plugins
+git clone https://github.com/username/my-mailhelper-plugin.git
+cd my-mailhelper-plugin
+pip install -e .
+```
+
+#### Globale Installation
+
+```bash
+# Plugin global installieren
+pip install my-mailhelper-plugin
+
+# Plugin in MailHelper aktivieren
+# config/default.toml
+[plugin]
+enabled_plugins = ["MyPlugin"]
+```
+
+### Plugin-Updates
+
+```bash
+# Plugin aktualisieren
+pip install --upgrade my-mailhelper-plugin
+
+# Oder aus Git aktualisieren
+cd mailhelper/plugins/my-mailhelper-plugin
+git pull
+pip install -e .
+```
+
+## Best Practices
+
+### Plugin-Struktur
+
+1. **Modularität**: Plugins sollten lose gekoppelt und leicht austauschbar sein
+2. **Wiederverwendbarkeit**: Plugins sollten wiederverwendbar und konfigurierbar sein
+3. **Fehlerbehandlung**: Plugins sollten robuste Fehlerbehandlung implementieren
+4. **Logging**: Plugins sollten strukturiertes Logging verwenden
+5. **Konfiguration**: Plugins sollten klare Konfigurationsmöglichkeiten bieten
+
+### Code-Qualität
+
+```python
+# Gutes Beispiel
+class GoodPlugin(BasePlugin):
+    def __init__(self, config: Dict[str, Any] = None):
+        super().__init__(config)
+        self.logger = self.get_logger("good_plugin")
+        self.client = None
+    
+    def initialize(self) -> bool:
+        try:
+            self.client = self.create_client()
+            return True
+        except Exception as e:
+            self.logger.error(f"Initialization failed: {e}")
+            return False
+    
+    def execute(self, *args, **kwargs) -> Any:
+        try:
+            if not self.client:
+                raise RuntimeError("Plugin not initialized")
+            
+            result = self.client.execute(*args, **kwargs)
+            return result
+        except Exception as e:
+            self.logger.error(f"Execution failed: {e}")
+            raise
+    
+    def create_client(self):
+        """Erstellt einen Client für die externe API"""
+        return ExternalAPIClient(self.config)
+```
+
+### Performance-Optimierung
+
+1. **Lazy Loading**: Plugins sollten nur bei Bedarf initialisiert werden
+2. **Caching**: Plugins sollten Ergebnisse cachen, um API-Aufrufe zu reduzieren
+3. **Asynchrone Verarbeitung**: Plugins sollten asynchrone Operationen unterstützen
+4. **Ressourcenmanagement**: Plugins sollten Ressourcen freigeben, wenn sie nicht mehr benötigt werden
+
+```python
+import asyncio
+from functools import lru_cache
+
+class OptimizedPlugin(BasePlugin):
+    def __init__(self, config: Dict[str, Any] = None):
+        super().__init__(config)
+        self.cache = {}
+    
+    @lru_cache(maxsize=128)
+    def expensive_operation(self, data: str) -> str:
+        """Speicherte expensive Operationen"""
+        return self._do_expensive_operation(data)
+    
+    async def async_execute(self, *args, **kwargs) -> Any:
+        """Asynchrone Ausführung"""
+        try:
+            # Asynchrone Operationen
+            result = await self.async_operation(*args, **kwargs)
+            return result
+        except Exception as e:
+            self.logger.error(f"Async execution failed: {e}")
+            raise
+    
+    def cleanup(self) -> None:
+        """Räumt Ressourcen auf"""
+        self.cache.clear()
+        super().cleanup()
+```
+
+### Sicherheit
+
+1. **Eingabevalidierung**: Plugins sollten alle Eingaben validieren
+2. **Sichere Speicherung**: Plugins sollten sensible Daten sicher speichern
+3. **Berechtigungen**: Plugins sollten nur benötigte Berechtigungen anfordern
+4. **Sandboxing**: Plugins sollten in einer Sandbox ausgeführt werden
+
+```python
+import re
+from cryptography.fernet import Fernet
+
+class SecurePlugin(BasePlugin):
+    def __init__(self, config: Dict[str, Any] = None):
+        super().__init__(config)
+        self.cipher = None
+    
+    def initialize(self) -> bool:
+        try:
+            # Verschlüsselung initialisieren
+            key = self.config.get("encryption_key")
+            if key:
+                self.cipher = Fernet(key.encode())
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to initialize encryption: {e}")
+            return False
+    
+    def validate_input(self, data: str) -> bool:
+        """Validiert Eingabedaten"""
+        if not isinstance(data, str):
+            return False
+        
+        # SQL-Injection-Prävention
+        if re.search(r"['\";\\]", data):
+            return False
+        
+        # XSS-Prävention
+        if re.search(r"<script|javascript:", data, re.IGNORECASE):
+            return False
+        
+        return True
+    
+    def encrypt_data(self, data: str) -> str:
+        """Verschlüsselt sensible Daten"""
+        if not self.cipher:
+            raise RuntimeError("Encryption not initialized")
+        
+        return self.cipher.encrypt(data.encode()).decode()
+    
+    def decrypt_data(self, encrypted_data: str) -> str:
+        """Entschlüsselt sensible Daten"""
+        if not self.cipher:
+            raise RuntimeError("Encryption not initialized")
+        
+        return self.cipher.decrypt(encrypted_data.encode()).decode()
+```
 
 ## Debugging
 
 ### Debug-Modus aktivieren
 
 ```python
+import logging
+
 class DebugPlugin(BasePlugin):
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
-        self.debug_mode = config.get('debug', False)
-        self.logger = get_logger(f"plugins.{self.name}")
+        self.debug_mode = config.get("debug", False)
+        self.logger = self.get_logger("debug_plugin")
+        
+        if self.debug_mode:
+            logging.basicConfig(level=logging.DEBUG)
     
     def execute(self, *args, **kwargs) -> Any:
         if self.debug_mode:
-            self.logger.debug(f"Plugin-Aufruf mit args={args}, kwargs={kwargs}")
+            self.logger.debug(f"Executing with args={args}, kwargs={kwargs}")
         
         try:
             result = self.do_execute(*args, **kwargs)
             
             if self.debug_mode:
-                self.logger.debug(f"Plugin-Ergebnis: {result}")
+                self.logger.debug(f"Execution result: {result}")
             
             return result
         except Exception as e:
-            self.logger.error(f"Plugin-Fehler: {e}")
+            self.logger.error(f"Execution failed: {e}")
             if self.debug_mode:
                 import traceback
                 self.logger.debug(traceback.format_exc())
@@ -827,10 +730,10 @@ class DebugInfoPlugin(BasePlugin):
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
         self.debug_info = {
-            'initialization_time': None,
-            'execution_times': [],
-            'call_count': 0,
-            'errors': []
+            "initialization_time": None,
+            "execution_times": [],
+            "call_count": 0,
+            "errors": []
         }
     
     def initialize(self) -> bool:
@@ -839,25 +742,25 @@ class DebugInfoPlugin(BasePlugin):
         
         result = super().initialize()
         
-        self.debug_info['initialization_time'] = time.time() - start_time
+        self.debug_info["initialization_time"] = time.time() - start_time
         return result
     
     def execute(self, *args, **kwargs) -> Any:
         import time
         start_time = time.time()
-        self.debug_info['call_count'] += 1
+        self.debug_info["call_count"] += 1
         
         try:
             result = super().execute(*args, **kwargs)
             execution_time = time.time() - start_time
-            self.debug_info['execution_times'].append(execution_time)
+            self.debug_info["execution_times"].append(execution_time)
             return result
         except Exception as e:
-            self.debug_info['errors'].append(str(e))
+            self.debug_info["errors"].append(str(e))
             raise
     
     def get_debug_info(self) -> Dict[str, Any]:
-        """Gibt Debug-Informationen zurück."""
+        """Gibt Debug-Informationen zurück"""
         return self.debug_info.copy()
 ```
 
@@ -866,34 +769,31 @@ class DebugInfoPlugin(BasePlugin):
 ```python
 import logging
 
-# Logging-Konfiguration für Plugins
-logging.basicConfig(
-    level=logging.DEBUG,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('plugin_debug.log'),
-        logging.StreamHandler()
-    ]
-)
-
 class LoggingPlugin(BasePlugin):
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
         self.logger = logging.getLogger(f"plugins.{self.name}")
+        
+        # Logging-Konfiguration
+        handler = logging.StreamHandler()
+        formatter = logging.Formatter(
+            '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+        )
+        handler.setFormatter(formatter)
+        self.logger.addHandler(handler)
+        self.logger.setLevel(logging.DEBUG)
     
     def execute(self, *args, **kwargs) -> Any:
-        self.logger.info(f"Starte Plugin {self.name}")
+        self.logger.info(f"Starting execution of {self.name}")
         
         try:
             result = self.do_execute(*args, **kwargs)
-            self.logger.info(f"Plugin {self.name} erfolgreich")
+            self.logger.info(f"Successfully executed {self.name}")
             return result
         except Exception as e:
-            self.logger.error(f"Plugin {self.name} fehlgeschlagen: {e}")
+            self.logger.error(f"Failed to execute {self.name}: {e}")
             raise
 ```
-
----
 
 ## Beispiele
 
@@ -908,49 +808,44 @@ from collections import Counter
 
 class MailAnalyzerPlugin(MailProcessorPlugin):
     def initialize(self) -> bool:
-        # Initialisiere den Analyzer
-        self.stop_words = self.load_stop_words()
-        return True
+        """Initialisiert den Mail-Analyzer"""
+        try:
+            self.stop_words = self.load_stop_words()
+            self.sentiment_words = self.load_sentiment_words()
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to initialize mail analyzer: {e}")
+            return False
     
     def process_mail(self, mail_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Analysiert eine Mail und extrahiert Informationen."""
+        """Analysiert eine Mail und extrahiert Informationen"""
         
         # Text vorbereiten
         text = f"{mail_data.get('subject', '')} {mail_data.get('body', '')}"
         
-        # Sentiment-Analyse
-        sentiment = self.analyze_sentiment(text)
-        
-        # Schlüsselwörter extrahieren
-        keywords = self.extract_keywords(text)
-        
-        # Dringlichkeit berechnen
-        urgency = self.calculate_urgency(mail_data)
-        
-        # Kategorien zuweisen
-        categories = self.categorize_mail(mail_data)
-        
-        # Ergebnisse hinzufügen
-        mail_data['analysis'] = {
-            'sentiment': sentiment,
-            'keywords': keywords,
-            'urgency': urgency,
-            'categories': categories,
+        # Analysen durchführen
+        analysis = {
+            'sentiment': self.analyze_sentiment(text),
+            'keywords': self.extract_keywords(text),
+            'urgency': self.calculate_urgency(mail_data),
+            'categories': self.categorize_mail(mail_data),
             'word_count': len(text.split()),
-            'reading_time': self.calculate_reading_time(text)
+            'reading_time': self.calculate_reading_time(text),
+            'language': self.detect_language(text),
+            'spam_score': self.calculate_spam_score(mail_data)
         }
+        
+        # Analyse-Ergebnisse hinzufügen
+        mail_data['analysis'] = analysis
         
         return mail_data
     
     def analyze_sentiment(self, text: str) -> str:
-        """Analysiert das Sentiment des Textes."""
-        # Einfache Sentiment-Analyse
-        positive_words = ['gut', 'super', 'toll', 'fantastisch', 'ausgezeichnet']
-        negative_words = ['schlecht', 'schlimm', 'furchtbar', 'enttäuschend', 'problem']
-        
+        """Analysiert das Sentiment des Textes"""
         text_lower = text.lower()
-        positive_count = sum(1 for word in positive_words if word in text_lower)
-        negative_count = sum(1 for word in negative_words if word in text_lower)
+        
+        positive_count = sum(1 for word in self.sentiment_words['positive'] if word in text_lower)
+        negative_count = sum(1 for word in self.sentiment_words['negative'] if word in text_lower)
         
         if positive_count > negative_count:
             return 'positive'
@@ -960,7 +855,7 @@ class MailAnalyzerPlugin(MailProcessorPlugin):
             return 'neutral'
     
     def extract_keywords(self, text: str, max_keywords: int = 10) -> List[str]:
-        """Extrahiert Schlüsselwörter aus dem Text."""
+        """Extrahiert Schlüsselwörter aus dem Text"""
         # Text bereinigen
         text = re.sub(r'[^\w\s]', '', text.lower())
         words = text.split()
@@ -975,7 +870,7 @@ class MailAnalyzerPlugin(MailProcessorPlugin):
         return [word for word, freq in word_freq.most_common(max_keywords)]
     
     def calculate_urgency(self, mail_data: Dict[str, Any]) -> str:
-        """Berechnet die Dringlichkeit einer Mail."""
+        """Berechnet die Dringlichkeit einer Mail"""
         subject = mail_data.get('subject', '').lower()
         body = mail_data.get('body', '').lower()
         
@@ -996,7 +891,7 @@ class MailAnalyzerPlugin(MailProcessorPlugin):
             return 'normal'
     
     def categorize_mail(self, mail_data: Dict[str, Any]) -> List[str]:
-        """Kategorisiert eine Mail."""
+        """Kategorisiert eine Mail"""
         subject = mail_data.get('subject', '').lower()
         body = mail_data.get('body', '').lower()
         
@@ -1019,16 +914,61 @@ class MailAnalyzerPlugin(MailProcessorPlugin):
         return categories if categories else ['sonstiges']
     
     def calculate_reading_time(self, text: str) -> int:
-        """Berechnet die geschätzte Lesezeit in Minuten."""
+        """Berechnet die geschätzte Lesezeit in Minuten"""
         words_per_minute = 200
         word_count = len(text.split())
         return max(1, round(word_count / words_per_minute))
     
+    def detect_language(self, text: str) -> str:
+        """Erkennet die Sprache des Textes"""
+        # Einfache Spracherkennung basierend auf häufigen Wörtern
+        german_words = ['der', 'die', 'das', 'und', 'oder', 'mit', 'ohne']
+        english_words = ['the', 'and', 'or', 'with', 'without', 'this', 'that']
+        
+        text_lower = text.lower()
+        
+        german_count = sum(1 for word in german_words if word in text_lower)
+        english_count = sum(1 for word in english_words if word in text_lower)
+        
+        if german_count > english_count:
+            return 'de'
+        elif english_count > german_count:
+            return 'en'
+        else:
+            return 'unknown'
+    
+    def calculate_spam_score(self, mail_data: Dict[str, Any]) -> float:
+        """Berechnet einen Spam-Score"""
+        subject = mail_data.get('subject', '').lower()
+        body = mail_data.get('body', '').lower()
+        
+        # Spam-Indikatoren
+        spam_indicators = [
+            'viagra', 'cialis', 'casino', 'lottery', 'winner',
+            'urgent', 'act now', 'limited time', 'free money',
+            'click here', 'congratulations', 'you have been selected'
+        ]
+        
+        spam_score = 0.0
+        
+        for indicator in spam_indicators:
+            if indicator in subject or indicator in body:
+                spam_score += 0.1
+        
+        return min(spam_score, 1.0)
+    
     def load_stop_words(self) -> set:
-        """Lädt Stop-Wörter."""
+        """Lädt Stop-Wörter"""
         return {
             'der', 'die', 'das', 'und', 'oder', 'aber', 'mit', 'ohne', 'bei',
             'aus', 'zu', 'für', 'an', 'auf', 'in', 'im', 'am', 'von', 'bis'
+        }
+    
+    def load_sentiment_words(self) -> Dict[str, List[str]]:
+        """Lädt Sentiment-Wörter"""
+        return {
+            'positive': ['gut', 'super', 'toll', 'fantastisch', 'ausgezeichnet', 'positiv'],
+            'negative': ['schlecht', 'schlimm', 'furchtbar', 'enttäuschend', 'problem', 'negativ']
         }
     
     def get_info(self) -> PluginInfo:
@@ -1050,31 +990,41 @@ from src.core.plugin_manager import MailProcessorPlugin, PluginInfo
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from datetime import datetime, timedelta
 
 class AutoResponderPlugin(MailProcessorPlugin):
     def initialize(self) -> bool:
-        # Lade Antwortvorlagen
-        self.response_templates = self.load_response_templates()
-        return True
+        """Initialisiert den Auto-Responder"""
+        try:
+            self.response_templates = self.load_response_templates()
+            self.whitelist = self.config.get("whitelist", [])
+            self.blacklist = self.config.get("blacklist", [])
+            self.smtp_config = self.config.get("smtp", {})
+            return True
+        except Exception as e:
+            self.logger.error(f"Failed to initialize auto responder: {e}")
+            return False
     
     def process_mail(self, mail_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Verarbeitet eine Mail und sendet automatische Antworten."""
+        """Verarbeitet eine Mail und sendet automatische Antworten"""
         
         # Prüfen, ob automatische Antwort gesendet werden soll
         if self.should_respond(mail_data):
             response = self.generate_response(mail_data)
             
             # Antwort senden
-            self.send_response(mail_data, response)
+            success = self.send_response(mail_data, response)
             
-            # Markiere, dass Antwort gesendet wurde
-            mail_data['auto_response_sent'] = True
-            mail_data['auto_response_content'] = response
+            if success:
+                # Markiere, dass Antwort gesendet wurde
+                mail_data['auto_response_sent'] = True
+                mail_data['auto_response_content'] = response
+                mail_data['auto_response_timestamp'] = datetime.now().isoformat()
         
         return mail_data
     
     def should_respond(self, mail_data: Dict[str, Any]) -> bool:
-        """Entscheidet, ob eine automatische Antwort gesendet werden soll."""
+        """Entscheidet, ob eine automatische Antwort gesendet werden soll"""
         # Prüfen, ob bereits geantwortet wurde
         if mail_data.get('auto_response_sent'):
             return False
@@ -1083,21 +1033,26 @@ class AutoResponderPlugin(MailProcessorPlugin):
         if not mail_data.get('incoming', True):
             return False
         
+        # Prüfen, ob der Absender in der Blacklist ist
+        sender_email = mail_data.get('sender', {}).get('email', '')
+        if sender_email in self.blacklist:
+            return False
+        
         # Prüfen, ob der Absender in der Whitelist ist
-        sender = mail_data.get('sender', {}).get('email', '')
-        if not self.is_sender_whitelisted(sender):
+        if self.whitelist and sender_email not in self.whitelist:
             return False
         
         # Prüfen, ob der Betreff bestimmte Schlüsselwörter enthält
         subject = mail_data.get('subject', '').lower()
         response_triggers = [
-            'anfrage', 'frage', 'angebot', 'termin', 'verfügbarkeit'
+            'anfrage', 'frage', 'angebot', 'termin', 'verfügbarkeit',
+            'kontakt', 'information', 'beratung'
         ]
         
         return any(trigger in subject for trigger in response_triggers)
     
     def generate_response(self, mail_data: Dict[str, Any]) -> str:
-        """Generiert eine automatische Antwort."""
+        """Generiert eine automatische Antwort"""
         subject = mail_data.get('subject', '').lower()
         body = mail_data.get('body', '').lower()
         
@@ -1109,19 +1064,22 @@ class AutoResponderPlugin(MailProcessorPlugin):
             sender_name=mail_data.get('sender', {}).get('name', ''),
             sender_email=mail_data.get('sender', {}).get('email', ''),
             subject=mail_data.get('subject', ''),
-            date=mail_data.get('date', '')
+            date=mail_data.get('date', ''),
+            company_name=self.config.get('company_name', 'unseres Unternehmens')
         )
         
         return response
     
     def select_template(self, subject: str, body: str) -> str:
-        """Wählt die passende Antwortvorlage aus."""
+        """Wählt die passende Antwortvorlage aus"""
         # Vorlagen basierend auf Schlüsselwörtern
         template_keywords = {
             'anfrage': self.response_templates['anfrage'],
             'frage': self.response_templates['frage'],
             'angebot': self.response_templates['angebot'],
-            'termin': self.response_templates['termin']
+            'termin': self.response_templates['termin'],
+            'kontakt': self.response_templates['kontakt'],
+            'information': self.response_templates['information']
         }
         
         for keyword, template in template_keywords.items():
@@ -1132,38 +1090,40 @@ class AutoResponderPlugin(MailProcessorPlugin):
         return self.response_templates['default']
     
     def send_response(self, mail_data: Dict[str, Any], response: str) -> bool:
-        """Sendet die automatische Antwort."""
+        """Sendet die automatische Antwort"""
         try:
             # E-Mail-Setup
             msg = MIMEMultipart()
-            msg['From'] = self.config.get('from_email')
+            msg['From'] = self.smtp_config.get('from_email')
             msg['To'] = mail_data.get('sender', {}).get('email', '')
             msg['Subject'] = f"Re: {mail_data.get('subject', '')}"
-            msg['Reply-To'] = self.config.get('reply_to', self.config.get('from_email'))
+            msg['Reply-To'] = self.smtp_config.get('reply_to', self.smtp_config.get('from_email'))
+            msg['Date'] = datetime.now().strftime('%a, %d %b %Y %H:%M:%S %z')
             
             # Antwortinhalt hinzufügen
             msg.attach(MIMEText(response, 'plain', 'utf-8'))
             
             # E-Mail senden
             with smtplib.SMTP(
-                self.config.get('smtp_host'),
-                self.config.get('smtp_port', 587)
+                self.smtp_config.get('host'),
+                self.smtp_config.get('port', 587)
             ) as server:
                 server.starttls()
                 server.login(
-                    self.config.get('smtp_username'),
-                    self.config.get('smtp_password')
+                    self.smtp_config.get('username'),
+                    self.smtp_config.get('password')
                 )
                 server.send_message(msg)
             
+            self.logger.info(f"Auto response sent to {mail_data.get('sender', {}).get('email', '')}")
             return True
         
         except Exception as e:
-            print(f"Fehler beim Senden der Antwort: {e}")
+            self.logger.error(f"Failed to send auto response: {e}")
             return False
     
     def load_response_templates(self) -> Dict[str, str]:
-        """Lädt die Antwortvorlagen."""
+        """Lädt die Antwortvorlagen"""
         return {
             'anfrage': """
 Sehr geehrte/r {sender_name},
@@ -1171,7 +1131,7 @@ Sehr geehrte/r {sender_name},
 vielen Dank für Ihre Anfrage vom {date}. Wir haben Ihre Anfrage erhalten und werden uns in Kürze bei Ihnen melden.
 
 Mit freundlichen Grüßen
-Ihr MailHelper-Team
+Ihr {company_name}-Team
 """,
             'frage': """
 Hallo {sender_name},
@@ -1181,7 +1141,7 @@ vielen Dank für Ihre Frage. Wir prüfen Ihre Anfrage und melden uns umgehend be
 Für weitere Fragen stehen wir Ihnen gerne zur Verfügung.
 
 Mit freundlichen Grüßen
-Ihr MailHelper-Team
+Ihr {company_name}-Team
 """,
             'angebot': """
 Sehr geehrte/r {sender_name},
@@ -1191,7 +1151,7 @@ vielen Dank für Ihr Interesse an unseren Angeboten. Wir erstellen Ihnen gerne e
 Bitte haben Sie etwas Geduld, wir bearbeiten Ihre Anfrage schnellstmöglich.
 
 Mit freundlichen Grüßen
-Ihr MailHelper-Team
+Ihr {company_name}-Team
 """,
             'termin': """
 Guten Tag {sender_name},
@@ -1201,7 +1161,25 @@ vielen Dank für Ihre Anfrage bezüglich eines Termins. Wir prüfen die Verfügb
 Für Terminabsprufen können Sie uns auch telefonisch erreichen.
 
 Mit freundlichen Grüßen
-Ihr MailHelper-Team
+Ihr {company_name}-Team
+""",
+            'kontakt': """
+Sehr geehrte/r {sender_name},
+
+vielen Dank für Ihre Nachricht. Wir haben Ihre Kontaktanfrage erhalten und werden uns in Kürze bei Ihnen melden.
+
+Für dringende Anfragen können Sie uns auch telefonisch erreichen.
+
+Mit freundlichen Grüßen
+Ihr {company_name}-Team
+""",
+            'information': """
+Sehr geehrte/r {sender_name},
+
+vielen Dank für Ihre Informationsanfrage. Wir haben Ihre Anfrage erhalten und werden Ihnen die gewünschten Informationen umgehend zukommen lassen.
+
+Mit freundlichen Grüßen
+Ihr {company_name}-Team
 """,
             'default': """
 Sehr geehrte/r {sender_name},
@@ -1211,14 +1189,9 @@ vielen Dank für Ihre Nachricht. Wir haben Ihre E-Mail erhalten und werden uns i
 Für dringende Anfragen können Sie uns auch telefonisch erreichen.
 
 Mit freundlichen Grüßen
-Ihr MailHelper-Team
+Ihr {company_name}-Team
 """
         }
-    
-    def is_sender_whitelisted(self, sender_email: str) -> bool:
-        """Prüft, ob der Absender in der Whitelist ist."""
-        whitelist = self.config.get('whitelist', [])
-        return sender_email in whitelist
     
     def get_info(self) -> PluginInfo:
         return PluginInfo(
@@ -1230,7 +1203,7 @@ Ihr MailHelper-Team
         )
 ```
 
-### Beispiel 3: Integration Plugin für Slack
+### Beispiel 3: Slack-Integration Plugin
 
 ```python
 # slack_integration_plugin.py
@@ -1241,22 +1214,25 @@ from slack_sdk.errors import SlackApiError
 
 class SlackIntegrationPlugin(BasePlugin):
     def initialize(self) -> bool:
-        # Slack-Client initialisieren
-        self.slack_client = WebClient(
-            token=self.config.get('slack_token'),
-            timeout=self.config.get('timeout', 30)
-        )
-        
-        # Test-Verbindung herstellen
+        """Initialisiert die Slack-Integration"""
         try:
+            self.slack_client = WebClient(
+                token=self.config.get('slack_token'),
+                timeout=self.config.get('timeout', 30)
+            )
+            
+            # Test-Verbindung herstellen
             self.slack_client.auth_test()
             return True
         except SlackApiError as e:
-            print(f"Slack-Verbindung fehlgeschlagen: {e}")
+            self.logger.error(f"Slack-Verbindung fehlgeschlagen: {e}")
+            return False
+        except Exception as e:
+            self.logger.error(f"Failed to initialize Slack integration: {e}")
             return False
     
     def execute(self, *args, **kwargs) -> Any:
-        """Führt die Slack-Integration aus."""
+        """Führt die Slack-Integration aus"""
         action = kwargs.get('action')
         
         if action == 'send_message':
@@ -1267,24 +1243,34 @@ class SlackIntegrationPlugin(BasePlugin):
             return self.create_channel(**kwargs)
         elif action == 'get_channel_info':
             return self.get_channel_info(**kwargs)
+        elif action == 'upload_file':
+            return self.upload_file(**kwargs)
         else:
             raise ValueError(f"Unbekannte Aktion: {action}")
     
     def send_message(self, channel: str, text: str, **kwargs) -> Dict[str, Any]:
-        """Sendet eine Nachricht an einen Slack-Kanal."""
+        """Sendet eine Nachricht an einen Slack-Kanal"""
         try:
             result = self.slack_client.chat_postMessage(
                 channel=channel,
                 text=text,
                 **kwargs
             )
-            return {'success': True, 'message_ts': result['ts']}
+            return {
+                'success': True,
+                'message_ts': result['ts'],
+                'channel': channel
+            }
         except SlackApiError as e:
-            return {'success': False, 'error': str(e)}
+            return {
+                'success': False,
+                'error': str(e),
+                'channel': channel
+            }
     
     def send_notification(self, message: str, channel: str = '#general', 
                          username: str = 'MailHelper', **kwargs) -> Dict[str, Any]:
-        """Sendet eine Benachrichtigung an Slack."""
+        """Sendet eine Benachrichtigung an Slack"""
         # Nachricht formatieren
         formatted_message = f":email: *MailHelper-Benachrichtigung*\n{message}"
         
@@ -1296,7 +1282,7 @@ class SlackIntegrationPlugin(BasePlugin):
         )
     
     def create_channel(self, name: str, **kwargs) -> Dict[str, Any]:
-        """Erstellt einen neuen Slack-Kanal."""
+        """Erstellt einen neuen Slack-Kanal"""
         try:
             result = self.slack_client.conversations_create(
                 name=name,
@@ -1308,10 +1294,13 @@ class SlackIntegrationPlugin(BasePlugin):
                 'channel_name': result['channel']['name']
             }
         except SlackApiError as e:
-            return {'success': False, 'error': str(e)}
+            return {
+                'success': False,
+                'error': str(e)
+            }
     
     def get_channel_info(self, channel_id: str) -> Dict[str, Any]:
-        """Ruft Informationen über einen Kanal ab."""
+        """Ruft Informationen über einen Kanal ab"""
         try:
             result = self.slack_client.conversations_info(channel=channel_id)
             return {
@@ -1319,7 +1308,30 @@ class SlackIntegrationPlugin(BasePlugin):
                 'channel': result['channel']
             }
         except SlackApiError as e:
-            return {'success': False, 'error': str(e)}
+            return {
+                'success': False,
+                'error': str(e)
+            }
+    
+    def upload_file(self, file_path: str, channels: str, **kwargs) -> Dict[str, Any]:
+        """Lädt eine Datei in Slack hoch"""
+        try:
+            with open(file_path, 'rb') as file:
+                result = self.slack_client.files_upload(
+                    file=file,
+                    channels=channels,
+                    **kwargs
+                )
+            return {
+                'success': True,
+                'file_id': result['file']['id'],
+                'file_name': result['file']['name']
+            }
+        except Exception as e:
+            return {
+                'success': False,
+                'error': str(e)
+            }
     
     def get_info(self) -> PluginInfo:
         return PluginInfo(
@@ -1331,26 +1343,10 @@ class SlackIntegrationPlugin(BasePlugin):
         )
 ```
 
----
-
 ## Fazit
 
 Das Plugin-System von MailHelper bietet eine leistungsstarke Möglichkeit, die Anwendung zu erweitern und an individuelle Anforderungen anzupassen. Mit den bereitgestellten Werkzeugen und Best Practices können Entwickler robuste, wartbare und effiziente Plugins erstellen.
 
 ### Wichtige Punkte
 
-- **Modularität**: Plugins sollten lose gekoppelt und leicht austauschbar sein
-- **Fehlerbehandlung**: Ausnahmen sollten ordnungsgemäß behandelt werden
-- **Logging**: Ausführliches Logging erleichtert das Debugging
-- **Testing**: Plugins sollten gründlich getestet werden
-- **Dokumentation**: Klare Dokumentation ist essenziell für die Wartung
-
-### Weiterführende Ressourcen
-
-- [MailHelper API-Dokumentation](API.md)
-- [MailHelper Installationsanleitung](INSTALL.md)
-- [MailHelper GitHub Repository](https://github.com/mailhelper/mailhelper)
-- [Slack SDK Dokumentation](https://slack.dev/python-slack-sdk/)
-- [Python Plugin Development Guide](https://packaging.python.org/guides/creating-and-discovering-plugins/)
-
-Bei Fragen oder Problemen wenden Sie sich bitte an die MailHelper-Community oder erstellen Sie ein Issue im GitHub-Repository.
+- **Modularität**: Plugins sollten lose gek

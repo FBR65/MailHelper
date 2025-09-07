@@ -1,54 +1,28 @@
 
-# MailHelper API-Referenz
+# MailHelper API-Dokumentation
+
+## Übersicht
+
+Die MailHelper-API bietet eine umfassende Schnittstelle zur Integration in andere Systeme und zur Automatisierung von Mail-Verarbeitungsaufgaben. Die API ist modular aufgebaut und deckt alle Kernfunktionen der Anwendung ab.
 
 ## Inhaltsverzeichnis
 
-1. [Core API](#core-api)
-2. [Exchange API](#exchange-api)
-3. [LLM API](#llm-api)
-4. [Clustering API](#clustering-api)
-5. [Storage API](#storage-api)
-6. [Plugin API](#plugin-api)
-7. [Frontend API](#frontend-api)
-
----
+- [Core API](#core-api)
+- [Exchange API](#exchange-api)
+- [LLM API](#llm-api)
+- [Clustering API](#clustering-api)
+- [Storage API](#storage-api)
+- [Plugin API](#plugin-api)
+- [PST API](#pst-api)
+- [Fehlerbehandlung](#fehlerbehandlung)
 
 ## Core API
 
 ### MailHelperEngine
 
-Die Haupt-Engine zur Koordination aller Komponenten.
+Die zentrale Klasse zur Koordination aller Komponenten.
 
-#### Klasse: `MailHelperEngine`
-
-```python
-class MailHelperEngine:
-    def __init__(self, config_manager: Optional[ConfigManager] = None)
-    def initialize_exchange_connector(self) -> None
-    def initialize_clustering_engine(self) -> None
-    def initialize_llm_client(self) -> None
-    def initialize_storage_manager(self) -> None
-    def initialize_all(self) -> None
-    def get_status(self) -> SystemStatus
-    def get_component_status(self) -> Dict[str, Any]
-    def update_config(self, **kwargs) -> None
-    def reset_config(self) -> None
-    def shutdown(self) -> None
-```
-
-#### SystemStatus
-
-```python
-@dataclass
-class SystemStatus:
-    exchange_connected: bool = False
-    llm_available: bool = False
-    storage_ready: bool = False
-    clusters_loaded: bool = False
-    last_error: Optional[str] = None
-```
-
-#### Verwendung
+#### Initialisierung
 
 ```python
 from src.core.engine import MailHelperEngine
@@ -56,340 +30,679 @@ from src.core.engine import MailHelperEngine
 # Engine initialisieren
 engine = MailHelperEngine()
 
-# Alle Komponenten initialisieren
+# Mit Konfiguration initialisieren
+config = {
+    "llm": {
+        "provider": "ollama",
+        "model": "qwen2.5:latest",
+        "temperature": 0.7
+    },
+    "exchange": {
+        "autodiscover": True,
+        "access_type": "delegate"
+    }
+}
+engine = MailHelperEngine(config=config)
+```
+
+#### Methoden
+
+##### `initialize_all()`
+
+Initialisiert alle Komponenten der Anwendung.
+
+```python
 engine.initialize_all()
+```
 
-# Status abfragen
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `get_status()`
+
+Gibt den aktuellen Status der Anwendung zurück.
+
+```python
 status = engine.get_status()
-print(f"Exchange verbunden: {status.exchange_connected}")
-print(f"LLM verfügbar: {status.llm_available}")
+```
 
-# Komponenten-Status abfragen
+**Rückgabewert:** `Dict[str, Any]` - Statusinformationen
+
+```json
+{
+    "status": "initialized",
+    "components": {
+        "mail_service": "connected",
+        "llm_client": "ready",
+        "clustering_engine": "ready",
+        "storage_manager": "ready"
+    },
+    "last_updated": "2024-01-01T12:00:00Z"
+}
+```
+
+##### `get_component_status()`
+
+Gibt den Status einzelner Komponenten zurück.
+
+```python
 component_status = engine.get_component_status()
-print(f"Exchange Connector: {component_status['exchange']['connector']}")
+```
 
-# Konfiguration aktualisieren
-engine.update_config(llm={"temperature": 0.5})
+**Rückgabewert:** `Dict[str, str]` - Status der einzelnen Komponenten
 
-# Herunterfahren
+##### `update_config(config_dict)`
+
+Aktualisiert die Konfiguration der Anwendung.
+
+```python
+engine.update_config({
+    "llm": {
+        "temperature": 0.5
+    },
+    "frontend": {
+        "port": 8080
+    }
+})
+```
+
+**Parameter:**
+- `config_dict` (Dict[str, Any]): Konfigurations-Dictionary
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `shutdown()`
+
+Fährt die Anwendung ordnungsgemäß herunter.
+
+```python
 engine.shutdown()
 ```
 
-### ConfigManager
+**Rückgabewert:** `None`
 
-Verwaltet Konfigurationsdateien und -werte.
+### Config
 
-#### Klasse: `ConfigManager`
+Konfigurationsverwaltung mit Pydantic-Validierung.
+
+#### Klassen
+
+##### `CoreAppConfig`
+
+Hauptkonfigurationsklasse.
 
 ```python
-class ConfigManager:
-    def __init__(self, config_dir: Optional[Path] = None)
-    def get_config_path(self) -> Path
-    def load_config(self) -> Config
-    def save_config(self, config: Config) -> None
-    def get_config(self) -> Config
-    def update_config(self, **kwargs) -> None
-    def reset_config(self) -> None
+from src.core.config import CoreAppConfig
+
+config = CoreAppConfig(
+    theme="monochrome",
+    title="MailHelper",
+    port=7860,
+    share=False,
+    height=800,
+    width=1200
+)
 ```
 
-#### Verwendung
+**Attribute:**
+- `theme` (str): UI-Theme
+- `title` (str): Anwendungstitel
+- `port` (int): Port für Web-Interface
+- `share` (bool): Public Share aktivieren
+- `height` (int): Fensterhöhe
+- `width` (int): Fensterbreite
+
+##### `ExchangeConfig`
+
+Exchange-Server-Konfiguration.
 
 ```python
-from src.core.config import ConfigManager
+from src.core.config import ExchangeConfig
 
-# ConfigManager initialisieren
-config_manager = ConfigManager()
-
-# Konfiguration laden
-config = config_manager.get_config()
-
-# Konfigurationswert abfragen
-llm_provider = config.llm.provider
-print(f"LLM Provider: {llm_provider}")
-
-# Konfiguration aktualisieren
-config_manager.update_config(llm={"temperature": 0.8})
-
-# Konfiguration speichern
-config_manager.save_config(config)
-```
-
-### MailService
-
-Abstraktionsschicht für Mail-Operationen.
-
-#### Klasse: `MailService`
-
-```python
-class MailService:
-    def __init__(
-        self,
-        config: MailServiceConfig,
-        credential_manager: Optional[CredentialManager] = None,
-    )
-    def connect(self) -> None
-    def disconnect(self) -> None
-    def get_status(self) -> MailServiceStatus
-    def get_folders(self, use_cache: bool = True) -> List[MailFolder]
-    def get_inbox(self, use_cache: bool = True) -> MailFolder
-    def get_mails(
-        self,
-        folder: MailFolder,
-        criteria: Optional[MailSearchCriteria] = None,
-        use_cache: bool = True,
-    ) -> MailSearchResult
-    def search_mails(
-        self, criteria: MailSearchCriteria, use_cache: bool = True
-    ) -> MailSearchResult
-    def get_mail_by_id(
-        self, mail_id: str, use_cache: bool = True
-    ) -> Optional[MailItem]
-    def get_recent_mails(self, days: int = 7, limit: int = 100) -> List[MailItem]
-    def get_unread_mails(self, limit: int = 50) -> List[MailItem]
-    def get_mails_with_attachments(self, limit: int = 50) -> List[MailItem]
-    def get_mail_stats(self) -> MailStats
-    def move_mail(self, mail_id: str, target_folder_path: str) -> bool
-    def delete_mail(self, mail_id: str) -> bool
-    def send_mail(
-        self,
-        subject: str,
-        body: str,
-        recipients: List[str],
-        cc: Optional[List[str]] = None,
-        bcc: Optional[List[str]] = None,
-        attachments: Optional[List[str]] = None,
-    ) -> bool
-    def clear_cache(self) -> None
-    def get_cache_info(self) -> Dict[str, Any]
-    def get_connection_info(self) -> Dict[str, Any]
-```
-
-#### Verwendung
-
-```python
-from src.core.mail_service import MailService, MailServiceConfig
-from datetime import datetime, timedelta
-
-# MailService konfigurieren
-config = MailServiceConfig(
-    email="user@company.com",
+exchange_config = ExchangeConfig(
+    server="outlook.office365.com",
+    username="user@company.com",
     password="password",
+    use_ssl=True,
+    timeout=30,
     autodiscover=True,
-    cache_enabled=True,
-    cache_ttl=3600
+    access_type="delegate"
 )
-
-mail_service = MailService(config)
-
-# Verbindung herstellen
-mail_service.connect()
-
-# Ordner abrufen
-folders = mail_service.get_folders()
-inbox = mail_service.get_inbox()
-
-# Mails abrufen
-mails = mail_service.get_mails(inbox)
-
-# Mit Kriterien suchen
-criteria = MailSearchCriteria(
-    subject_contains="Angebot",
-    date_from=datetime.now() - timedelta(days=7),
-    limit=50
-)
-results = mail_service.search_mails(criteria)
-
-# Statistiken abrufen
-stats = mail_service.get_mail_stats()
-print(f"Gesamte Mails: {stats.total_mails}")
-print(f"Ungelesene Mails: {stats.unread_mails}")
-
-# Verbindung trennen
-mail_service.disconnect()
 ```
 
----
+**Attribute:**
+- `server` (str): Exchange-Server-Adresse
+- `username` (str): Benutzername
+- `password` (str): Passwort
+- `use_ssl` (bool): SSL verwenden
+- `timeout` (int): Timeout in Sekunden
+- `autodiscover` (bool): Autodiscover verwenden
+- `access_type` (str): Zugriffstyp
+
+##### `LLMConfig`
+
+LLM-Konfiguration.
+
+```python
+from src.core.config import LLMConfig
+
+llm_config = LLMConfig(
+    provider="ollama",
+    base_url="http://localhost:11434/v1",
+    model="qwen2.5:latest",
+    temperature=0.7,
+    api_key="",
+    max_tokens=1000
+)
+```
+
+**Attribute:**
+- `provider` (str): LLM-Provider
+- `base_url` (str): Basis-URL des LLM-Servers
+- `model` (str): Modellname
+- `temperature` (float): Temperatur für Zufälligkeit
+- `api_key` (str): API-Schlüssel
+- `max_tokens` (int): Maximale Token-Anzahl
+
+##### `StorageConfig`
+
+Speicher-Konfiguration.
+
+```python
+from src.core.config import StorageConfig
+
+storage_config = StorageConfig(
+    storage_type="file",
+    storage_path="storage",
+    base_path="storage",
+    backup_enabled=True,
+    backup_interval=24,
+    encryption_enabled=False,
+    compression_enabled=True,
+    retention_days=30
+)
+```
+
+**Attribute:**
+- `storage_type` (str): Speichertyp
+- `storage_path` (str): Speicherpfad
+- `base_path` (str): Basispfad
+- `backup_enabled` (bool): Backup aktiviert
+- `backup_interval` (int): Backup-Intervall in Stunden
+- `encryption_enabled` (bool): Verschlüsselung aktiviert
+- `compression_enabled` (bool): Kompression aktiviert
+- `retention_days` (int): Aufbewahrungsfrist in Tagen
+
+##### `ClusteringConfig`
+
+Clustering-Konfiguration.
+
+```python
+from src.core.config import ClusteringConfig
+
+clustering_config = ClusteringConfig(
+    algorithm="kmeans",
+    n_clusters=5,
+    min_cluster_size=3,
+    max_cluster_size=100,
+    similarity_threshold=0.7,
+    enable_clustering=True,
+    clustering_interval=24,
+    auto_clustering=True,
+    subject_weight=0.4,
+    body_weight=0.6
+)
+```
+
+**Attribute:**
+- `algorithm` (str): Clustering-Algorithmus
+- `n_clusters` (int): Anzahl der Cluster
+- `min_cluster_size` (int): Minimale Cluster-Größe
+- `max_cluster_size` (int): Maximale Cluster-Größe
+- `similarity_threshold` (float): Ähnlichkeitsschwelle
+- `enable_clustering` (bool): Clustering aktiviert
+- `clustering_interval` (int): Clustering-Intervall in Stunden
+- `auto_clustering` (bool): Automatisches Clustering
+- `subject_weight` (float): Gewichtung des Betreffs
+- `body_weight` (float): Gewichtung des Inhalts
+
+##### `PluginConfig`
+
+Plugin-Konfiguration.
+
+```python
+from src.core.config import PluginConfig
+
+plugin_config = PluginConfig(
+    plugin_dir="plugins",
+    enabled_plugins=[],
+    disabled_plugins=[],
+    auto_load=True,
+    plugin_timeout=30
+)
+```
+
+**Attribute:**
+- `plugin_dir` (str): Plugin-Verzeichnis
+- `enabled_plugins` (List[str]): Aktivierte Plugins
+- `disabled_plugins` (List[str]): Deaktivierte Plugins
+- `auto_load` (bool): Automatisches Laden von Plugins
+- `plugin_timeout` (int): Plugin-Timeout in Sekunden
+
+### Exceptions
+
+Ausnahmeklassen für Fehlerbehandlung.
+
+#### `MailHelperException`
+
+Basisklasse für alle Anwendungsausnahmen.
+
+```python
+from src.core.exceptions import MailHelperException
+
+try:
+    # Code, der eine Ausnahme auslösen kann
+    pass
+except MailHelperException as e:
+    print(f"MailHelper Fehler: {e}")
+```
+
+#### `ConfigurationError`
+
+Konfigurationsfehler.
+
+```python
+from src.core.exceptions import ConfigurationError
+
+try:
+    # Konfigurationsfehler
+    pass
+except ConfigurationError as e:
+    print(f"Konfigurationsfehler: {e}")
+```
+
+#### `AuthenticationError`
+
+Authentifizierungsfehler.
+
+```python
+from src.core.exceptions import AuthenticationError
+
+try:
+    # Authentifizierungsfehler
+    pass
+except AuthenticationError as e:
+    print(f"Authentifizierungsfehler: {e}")
+```
+
+#### `ExchangeConnectionError`
+
+Exchange-Verbindungsfehler.
+
+```python
+from src.core.exceptions import ExchangeConnectionError
+
+try:
+    # Exchange-Verbindungsfehler
+    pass
+except ExchangeConnectionError as e:
+    print(f"Exchange-Verbindungsfehler: {e}")
+```
+
+#### `MailProcessingError`
+
+Mail-Verarbeitungsfehler.
+
+```python
+from src.core.exceptions import MailProcessingError
+
+try:
+    # Mail-Verarbeitungsfehler
+    pass
+except MailProcessingError as e:
+    print(f"Mail-Verarbeitungsfehler: {e}")
+```
+
+#### `ClusteringError`
+
+Clustering-Fehler.
+
+```python
+from src.core.exceptions import ClusteringError
+
+try:
+    # Clustering-Fehler
+    pass
+except ClusteringError as e:
+    print(f"Clustering-Fehler: {e}")
+```
+
+#### `LLMError`
+
+LLM-Verarbeitungsfehler.
+
+```python
+from src.core.exceptions import LLMError
+
+try:
+    # LLM-Verarbeitungsfehler
+    pass
+except LLMError as e:
+    print(f"LLM-Fehler: {e}")
+```
+
+#### `StorageError`
+
+Speicherfehler.
+
+```python
+from src.core.exceptions import StorageError
+
+try:
+    # Speicherfehler
+    pass
+except StorageError as e:
+    print(f"Speicherfehler: {e}")
+```
+
+#### `PluginError`
+
+Plugin-Fehler.
+
+```python
+from src.core.exceptions import PluginError
+
+try:
+    # Plugin-Fehler
+    pass
+except PluginError as e:
+    print(f"Plugin-Fehler: {e}")
+```
 
 ## Exchange API
 
 ### ExchangeConnector
 
-Verbindung zu Exchange-Servern mit Autodiscover-Unterstützung.
+Verbindung zu Exchange-Servern.
 
-#### Klasse: `ExchangeConnector`
-
-```python
-class ExchangeConnector:
-    def __init__(self, connection_config: ConnectionConfig)
-    def connect(self) -> None
-    def disconnect(self) -> None
-    def test_connection(self) -> bool
-    def get_folders(self, folder_path: Optional[str] = None) -> List[MailFolder]
-    def get_inbox(self) -> MailFolder
-    def get_mails(
-        self, folder: MailFolder, criteria: Optional[MailSearchCriteria] = None
-    ) -> MailSearchResult
-    def get_mail_by_id(self, mail_id: str) -> Optional[MailItem]
-    def search_mails(self, criteria: MailSearchCriteria) -> MailSearchResult
-    def move_mail(self, mail_id: str, target_folder_path: str) -> bool
-    def delete_mail(self, mail_id: str) -> bool
-    def send_mail(
-        self,
-        subject: str,
-        body: str,
-        recipients: List[str],
-        cc: Optional[List[str]] = None,
-        bcc: Optional[List[str]] = None,
-        attachments: Optional[List[str]] = None,
-    ) -> bool
-    def get_connection_info(self) -> Dict[str, Any]
-```
-
-#### Verwendung
+#### Initialisierung
 
 ```python
-from src.exchange.connector import ExchangeConnector, ConnectionConfig
+from src.exchange.connector import ExchangeConnector
 
-# Verbindung konfigurieren
-config = ConnectionConfig(
-    email="user@company.com",
+connector = ExchangeConnector(
+    server="outlook.office365.com",
+    username="user@company.com",
     password="password",
     autodiscover=True,
     access_type="delegate"
 )
+```
 
-connector = ExchangeConnector(config)
+#### Methoden
 
-# Verbindung herstellen
+##### `connect()`
+
+Stellt Verbindung zum Exchange-Server her.
+
+```python
 connector.connect()
+```
 
-# Verbindung testen
-if connector.test_connection():
-    print("Verbindung erfolgreich")
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
 
-# Mails abrufen
-inbox = connector.get_inbox()
-mails = connector.get_mails(inbox)
+##### `disconnect()`
 
-# Suche durchführen
-criteria = MailSearchCriteria(
-    subject_contains="Rechnung",
-    has_attachments=True
-)
-results = connector.search_mails(criteria)
+Trennt die Verbindung zum Exchange-Server.
 
-# Mail senden
-connector.send_mail(
-    subject="Testnachricht",
-    body="Dies ist eine Testnachricht",
-    recipients=["empfanger@company.com"]
-)
-
-# Verbindung trennen
+```python
 connector.disconnect()
 ```
 
-### Mail-Modelle
+**Rückgabewert:** `None`
 
-#### MailItem
+##### `get_folders()`
+
+Ruft alle Ordner ab.
 
 ```python
-@dataclass
-class MailItem:
-    item_id: str
-    subject: str
-    sender: EmailAddress
-    recipients: List[EmailAddress]
-    cc: List[EmailAddress] = field(default_factory=list)
-    bcc: List[EmailAddress] = field(default_factory=list)
-    body: str = ""
-    body_html: Optional[str] = None
-    datetime_received: datetime
-    datetime_sent: datetime
-    importance: str = "normal"
-    sensitivity: str = "normal"
-    status: MailStatus = MailStatus.UNREAD
-    attachments: List[MailAttachment] = field(default_factory=list)
-    folder_path: str = ""
-    thread_id: Optional[str] = None
-    conversation_id: Optional[str] = None
-    categories: List[str] = field(default_factory=list)
-    flags: Dict[str, Any] = field(default_factory=dict)
+folders = connector.get_folders()
 ```
+
+**Rückgabewert:** `List[MailFolder]` - Liste der Ordner
+
+##### `get_mails(folder, limit=None)`
+
+Ruft Mails aus einem Ordner ab.
+
+```python
+mails = connector.get_mails(folder, limit=50)
+```
+
+**Parameter:**
+- `folder` (MailFolder): Zielordner
+- `limit` (int, optional): Limit der Mails
+
+**Rückgabewert:** `MailCollection` - Sammlung von Mails
+
+##### `search_mails(criteria)`
+
+Sucht Mails basierend auf Kriterien.
+
+```python
+from src.exchange.models import MailSearchCriteria
+
+criteria = MailSearchCriteria(
+    subject_contains="Angebot",
+    date_from=datetime.now() - timedelta(days=7),
+    date_to=datetime.now(),
+    sender_contains="company.com"
+)
+
+results = connector.search_mails(criteria)
+```
+
+**Parameter:**
+- `criteria` (MailSearchCriteria): Suchkriterien
+
+**Rückgabewert:** `MailCollection` - Suchergebnisse
+
+##### `get_mail_by_id(mail_id)`
+
+Ruft eine Mail per ID ab.
+
+```python
+mail = connector.get_mail_by_id(mail_id)
+```
+
+**Parameter:**
+- `mail_id` (str): Mail-ID
+
+**Rückgabewert:** `MailItem` - Mail-Objekt
+
+##### `send_mail(mail)`
+
+Sendet eine Mail.
+
+```python
+from src.exchange.models import MailItem
+
+mail = MailItem(
+    subject="Test Mail",
+    body="Dies ist eine Test-Mail",
+    recipients=["recipient@company.com"]
+)
+
+connector.send_mail(mail)
+```
+
+**Parameter:**
+- `mail` (MailItem): Zu sendende Mail
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `move_mail(mail, target_folder)`
+
+Verschiebt eine Mail in einen anderen Ordner.
+
+```python
+connector.move_mail(mail, target_folder)
+```
+
+**Parameter:**
+- `mail` (MailItem): Zu verschiebende Mail
+- `target_folder` (MailFolder): Zielordner
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `delete_mail(mail)`
+
+Löscht eine Mail.
+
+```python
+connector.delete_mail(mail)
+```
+
+**Parameter:**
+- `mail` (MailItem): Zu löschende Mail
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+### MailItem
+
+Datenmodell für E-Mails.
+
+#### Attribute
+
+- `id` (str): Eindeutige ID
+- `subject` (str): Betreff
+- `body` (str): Mail-Inhalt
+- `sender` (Dict[str, str]): Absender-Informationen
+- `recipients` (List[Dict[str, str]]): Empfänger
+- `cc` (List[Dict[str, str]]): CC-Empfänger
+- `bcc` (List[Dict[str, str]]): BCC-Empfänger
+- `datetime_received` (datetime): Empfangsdatum
+- `datetime_sent` (datetime): Sendedatum
+- `attachments` (List[Dict[str, Any]]): Anhänge
+- `status` (str): Status (z.B. "unread", "read")
+- `folder` (MailFolder): Ordner
+- `thread_id` (str): Thread-ID
+- `importance` (str): Wichtigkeit ("low", "normal", "high")
+- `sensitivity` (str): Vertraulichkeit ("normal", "personal", "private", "confidential")
 
 #### Methoden
 
-```python
-# Alle Empfänger als String
-recipients_string = mail_item.get_recipients_string()
+##### `to_dict()`
 
-# Prüfen auf Anhänge
-has_attachments = mail_item.has_attachments()
-attachment_count = mail_item.get_attachment_count()
-total_size_mb = mail_item.get_total_attachment_size()
-
-# Zu Dictionary konvertieren
-mail_dict = mail_item.to_dict()
-
-# Von Dictionary erstellen
-mail_item = MailItem.from_dict(mail_dict)
-```
-
-#### MailFolder
+Konvertiert das Mail-Objekt in ein Dictionary.
 
 ```python
-@dataclass
-class MailFolder:
-    folder_id: str
-    name: str
-    display_name: str
-    total_count: int
-    unread_count: int
-    folder_path: str
-    parent_folder_id: Optional[str] = None
-    child_folder_count: int = 0
-    is_search_folder: bool = False
+mail_dict = mail.to_dict()
 ```
+
+**Rückgabewert:** `Dict[str, Any]` - Mail-Daten als Dictionary
+
+##### `from_dict(data)`
+
+Erstellt ein Mail-Objekt aus einem Dictionary.
+
+```python
+mail = MailItem.from_dict(mail_dict)
+```
+
+**Parameter:**
+- `data` (Dict[str, Any]): Mail-Daten
+
+**Rückgabewert:** `MailItem` - Mail-Objekt
+
+### MailFolder
+
+Datenmodell für Mail-Ordner.
+
+#### Attribute
+
+- `id` (str): Eindeutige ID
+- `name` (str): Ordnername
+- `display_name` (str): Anzeigename
+- `total_count` (int): Gesamtzahl der Mails
+- `unread_count` (int): Anzahl ungelesener Mails
+- `folder_path` (str): Pfad zum Ordner
+- `parent_folder` (MailFolder): Übergeordneter Ordner
+- `child_folders` (List[MailFolder]): Unterordner
+- `is_search_folder` (bool): Ist ein Suchordner
 
 #### Methoden
 
-```python
-# Prozentsatz ungelesener Mails
-unread_percentage = mail_folder.get_unread_percentage()
+##### `to_dict()`
 
-# Zu Dictionary konvertieren
-folder_dict = mail_folder.to_dict()
-```
-
-#### MailSearchCriteria
+Konvertiert das Ordner-Objekt in ein Dictionary.
 
 ```python
-@dataclass
-class MailSearchCriteria:
-    subject_contains: Optional[str] = None
-    body_contains: Optional[str] = None
-    sender_contains: Optional[str] = None
-    recipient_contains: Optional[str] = None
-    date_from: Optional[datetime] = None
-    date_to: Optional[datetime] = None
-    importance: Optional[str] = None
-    sensitivity: Optional[str] = None
-    has_attachments: Optional[bool] = None
-    categories: Optional[List[str]] = None
-    status: Optional[MailStatus] = None
-    folder_ids: Optional[List[str]] = None
-    limit: Optional[int] = None
-    offset: int = 0
+folder_dict = folder.to_dict()
 ```
+
+**Rückgabewert:** `Dict[str, Any]` - Ordner-Daten als Dictionary
+
+##### `from_dict(data)`
+
+Erstellt ein Ordner-Objekt aus einem Dictionary.
+
+```python
+folder = MailFolder.from_dict(folder_dict)
+```
+
+**Parameter:**
+- `data` (Dict[str, Any]): Ordner-Daten
+
+**Rückgabewert:** `MailFolder` - Ordner-Objekt
+
+### MailSearchCriteria
+
+Suchkriterien für Mail-Abfragen.
+
+#### Attribute
+
+- `subject_contains` (str, optional): Betreff enthält
+- `subject_equals` (str, optional): Betreff gleich
+- `body_contains` (str, optional): Körper enthält
+- `sender_contains` (str, optional): Absender enthält
+- `sender_equals` (str, optional): Absender gleich
+- `recipient_contains` (str, optional): Empfänger enthält
+- `recipient_equals` (str, optional): Empfänger gleich
+- `date_from` (datetime, optional): Datum ab
+- `date_to` (datetime, optional): Datum bis
+- `has_attachments` (bool, optional): Hat Anhänge
+- `attachment_contains` (str, optional): Anhang enthält
+- `status` (str, optional): Status
+- `importance` (str, optional): Wichtigkeit
+- `sensitivity` (str, optional): Vertraulichkeit
+- `folder_id` (str, optional): Ordner-ID
+- `limit` (int, optional): Limit
+- `offset` (int, optional): Offset
 
 #### Methoden
 
+##### `to_dict()`
+
+Konvertiert die Suchkriterien in ein Dictionary.
+
 ```python
-# Zu Dictionary konvertieren
 criteria_dict = criteria.to_dict()
 ```
 
----
+**Rückgabewert:** `Dict[str, Any]` - Suchkriterien als Dictionary
+
+##### `from_dict(data)`
+
+Erstellt Suchkriterien aus einem Dictionary.
+
+```python
+criteria = MailSearchCriteria.from_dict(criteria_dict)
+```
+
+**Parameter:**
+- `data` (Dict[str, Any]): Suchkriterien
+
+**Rückgabewert:** `MailSearchCriteria` - Suchkriterien-Objekt
 
 ## LLM API
 
@@ -397,28 +710,11 @@ criteria_dict = criteria.to_dict()
 
 OpenAI-kompatibler Client für verschiedene LLM-Provider.
 
-#### Klasse: `LLMClient`
+#### Initialisierung
 
 ```python
-class LLMClient:
-    def __init__(self, config: LLMConfig)
-    def chat_completion(self, messages: List[ChatMessage]) -> ChatCompletion
-    def generate_text(self, prompt: str, **kwargs) -> str
-    def analyze_text(self, text: str, analysis_type: str) -> Dict[str, Any]
-    def classify_text(self, text: str, categories: List[str]) -> ClassificationResult
-    def extract_entities(self, text: str) -> List[Entity]
-    def translate_text(self, text: str, target_language: str) -> str
-    def summarize_text(self, text: str, max_length: int = 200) -> str
-    def get_model_info(self) -> Dict[str, Any]
-    def test_connection(self) -> bool
-```
+from src.llm.client import LLMClient, LLMConfig
 
-#### Verwendung
-
-```python
-from src.llm.client import LLMClient, LLMConfig, ChatMessage
-
-# Client konfigurieren
 config = LLMConfig(
     provider="ollama",
     base_url="http://localhost:11434/v1",
@@ -427,153 +723,335 @@ config = LLMConfig(
 )
 
 client = LLMClient(config)
+```
 
-# Verbindung testen
-if client.test_connection():
-    print("LLM-Verbindung erfolgreich")
+#### Methoden
 
-# Chat-Completion
+##### `chat_completion(messages, **kwargs)`
+
+Sendet Chat-Nachrichten und erhält eine Antwort.
+
+```python
 messages = [
-    ChatMessage(role="system", content="Du bist ein hilfreicher Assistent"),
-    ChatMessage(role="user", content="Analysiere diese E-Mail...")
+    {"role": "system", "content": "Du bist ein hilfreicher Assistent."},
+    {"role": "user", "content": "Was ist Künstliche Intelligenz?"}
 ]
-response = client.chat_completion(messages)
-print(response.content)
 
-# Text generieren
-prompt = "Schreibe eine professionelle Antwort auf diese Anfrage:"
-generated_text = client.generate_text(prompt)
+response = client.chat_completion(messages, temperature=0.5)
+```
 
-# Text analysieren
+**Parameter:**
+- `messages` (List[Dict[str, str]]): Nachrichten
+- `temperature` (float, optional): Temperatur
+- `max_tokens` (int, optional): Maximale Token
+- `top_p` (float, optional): Top-P-Wert
+- `frequency_penalty` (float, optional): Frequency Penalty
+- `presence_penalty` (float, optional): Presence Penalty
+
+**Rückgabewert:** `Dict[str, Any]` - API-Antwort
+
+##### `analyze_text(text, analysis_type)`
+
+Analysiert Text mit verschiedenen Analyse-Typen.
+
+```python
 analysis = client.analyze_text(
-    text="Die Rechnung wurde erfolgreich bezahlt",
+    text="Dies ist ein Test-Text zur Sentiment-Analyse.",
     analysis_type="sentiment"
 )
-print(f"Sentiment: {analysis['sentiment']}")
-
-# Text klassifizieren
-categories = ["angebot", "rechnung", "frage", "beschwerde"]
-classification = client.classify_text(
-    text="Ich hätte gerne ein Angebot für Ihre Dienstleistungen",
-    categories=categories
-)
-print(f"Kategorie: {classification.category}")
-
-# Entitäten extrahieren
-entities = client.extract_entities(
-    text "Kontaktieren Sie bitte Herrn Müller unter mueller@firma.de"
-)
-for entity in entities:
-    print(f"{entity.text}: {entity.label}")
-
-# Text übersetzen
-translation = client.translate_text(
-    text="Hello, how are you?",
-    target_language="German"
-)
-print(f"Übersetzung: {translation}")
-
-# Text zusammenfassen
-summary = client.summarize_text(
-    text="Langer Textinhalt...",
-    max_length=100
-)
-print(f"Zusammenfassung: {summary}")
 ```
+
+**Parameter:**
+- `text` (str): Zu analysierender Text
+- `analysis_type` (str): Analyse-Typ ("sentiment", "keywords", "categories", "urgency")
+
+**Rückgabewert:** `Dict[str, Any]` - Analyse-Ergebnis
+
+##### `generate_response(prompt, context=None, **kwargs)`
+
+Generiert eine Antwort basierend auf einem Prompt.
+
+```python
+response = client.generate_response(
+    prompt="Erstelle eine professionelle Antwort auf folgende Anfrage:",
+    context="Der Kunde möchte ein Angebot erhalten.",
+    tone="professionell",
+    max_length=200
+)
+```
+
+**Parameter:**
+- `prompt` (str): Prompt-Text
+- `context` (str, optional): Kontext-Text
+- `tone` (str, optional): Ton ("professionell", "freundlich", "formell", "locker")
+- `max_length` (int, optional): Maximale Länge
+
+**Rückgabewert:** `str` - Generierte Antwort
+
+##### `summarize_text(text, max_length=200)`
+
+Fasst Text zusammen.
+
+```python
+summary = client.summarize_text(
+    text="Langer Text, der zusammengefasst werden soll...",
+    max_length=200
+)
+```
+
+**Parameter:**
+- `text` (str): Zusammenzufassender Text
+- `max_length` (int, optional): Maximale Länge der Zusammenfassung
+
+**Rückgabewert:** `str` - Zusammenfassung
+
+##### `extract_keywords(text, max_keywords=10)`
+
+Extrahiert Schlüsselwörter aus Text.
+
+```python
+keywords = client.extract_keywords(
+    text="Text, aus dem Schlüsselwörter extrahiert werden sollen...",
+    max_keywords=10
+)
+```
+
+**Parameter:**
+- `text` (str): Text zur Schlüsselwort-Extraktion
+- `max_keywords` (int, optional): Maximale Anzahl von Schlüsselwörtern
+
+**Rückgabewert:** `List[str]` - Liste von Schlüsselwörtern
+
+##### `categorize_text(text)`
+
+Kategorisiert Text.
+
+```python
+categories = client.categorize_text(
+    text="Text, der kategorisiert werden soll..."
+)
+```
+
+**Parameter:**
+- `text` (str): Zu kategorisierender Text
+
+**Rückgabewert:** `List[str]` - Liste von Kategorien
+
+##### `translate_text(text, target_language, source_language=None)`
+
+Übersetzt Text.
+
+```python
+translation = client.translate_text(
+    text="Text, der übersetzt werden soll...",
+    target_language="en",
+    source_language="de"
+)
+```
+
+**Parameter:**
+- `text` (str): Zu übersetzender Text
+- `target_language` (str): Zielsprache
+- `source_language` (str, optional): Quellsprache
+
+**Rückgabewert:** `str` - Übersetzter Text
+
+##### `check_grammar(text)`
+
+Überprüft Grammatik.
+
+```python
+grammar_check = client.check_grammar(
+    text="Text, dessen Grammatik überprüft werden soll..."
+)
+```
+
+**Parameter:**
+- `text` (str): Zu überprüfender Text
+
+**Rückgabewert:** `Dict[str, Any]` - Grammatik-Prüfungsergebnis
+
+##### `get_model_info()`
+
+Ruft Informationen über das aktuelle Modell ab.
+
+```python
+model_info = client.get_model_info()
+```
+
+**Rückgabewert:** `Dict[str, Any]` - Modell-Informationen
+
+##### `test_connection()`
+
+Testet die Verbindung zum LLM-Server.
+
+```python
+is_connected = client.test_connection()
+```
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
 
 ### PromptManager
 
 Verwaltung von Prompts für verschiedene Szenarien.
 
-#### Klasse: `PromptManager`
-
-```python
-class PromptManager:
-    def __init__(self)
-    def add_prompt(self, category: str, name: str, template: str) -> None
-    def get_prompt(self, category: str, name: str, **kwargs) -> str
-    def list_prompts(self, category: Optional[str] = None) -> List[str]
-    def remove_prompt(self, category: str, name: str) -> bool
-    def clear_prompts(self, category: Optional[str] = None) -> None
-    def save_prompts(self, file_path: Path) -> None
-    def load_prompts(self, file_path: Path) -> None
-```
-
-#### Verwendung
+#### Initialisierung
 
 ```python
 from src.llm.prompts import PromptManager
 
-# PromptManager initialisieren
 prompt_manager = PromptManager()
-
-# Prompt hinzufügen
-prompt_template = "Analysiere folgende E-Mail: {email_content}"
-prompt_manager.add_prompt("analysis", "email_sentiment", prompt_template)
-
-# Prompt abrufen
-prompt = prompt_manager.get_prompt("analysis", "email_sentiment",
-                                 email_content="Hallo, wie geht es Ihnen?")
-print(prompt)
-
-# Alle Prompts auflisten
-analysis_prompts = prompt_manager.list_prompts("analysis")
-
-# Prompt entfernen
-prompt_manager.remove_prompt("analysis", "email_sentiment")
-
-# Prompts speichern/laden
-prompt_manager.save_prompts(Path("prompts.json"))
-prompt_manager.load_prompts(Path("prompts.json"))
 ```
 
-### LLM-Modelle
+#### Methoden
 
-#### ChatMessage
+##### `add_prompt(category, name, template)`
+
+Fügt einen neuen Prompt hinzu.
 
 ```python
-@dataclass
-class ChatMessage:
-    role: str  # "system", "user", "assistant"
-    content: str
-    name: Optional[str] = None
+prompt_manager.add_prompt(
+    category="response_generation",
+    name="professional_email",
+    template="Erstelle eine professionelle Antwort auf: {content}"
+)
 ```
 
-#### ChatCompletion
+**Parameter:**
+- `category` (str): Kategorie des Prompts
+- `name` (str): Name des Prompts
+- `template` (str): Prompt-Vorlage
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `get_prompt(category, name, **kwargs)`
+
+Ruft einen Prompt ab.
 
 ```python
-@dataclass
-class ChatCompletion:
-    content: str
-    role: str
-    finish_reason: str
-    usage: Dict[str, int]
-    model: str
+prompt = prompt_manager.get_prompt(
+    category="response_generation",
+    name="professional_email",
+    content="Der Kunde möchte ein Angebot erhalten."
+)
 ```
 
-#### ClassificationResult
+**Parameter:**
+- `category` (str): Kategorie des Prompts
+- `name` (str): Name des Prompts
+- `**kwargs`: Variablen für die Prompt-Vorlage
+
+**Rückgabewert:** `str` - Generierter Prompt
+
+##### `list_prompts(category=None)`
+
+Listet alle Prompts auf.
 
 ```python
-@dataclass
-class ClassificationResult:
-    category: str
-    confidence: float
-    probabilities: Dict[str, float]
+prompts = prompt_manager.list_prompts(category="response_generation")
 ```
 
-#### Entity
+**Parameter:**
+- `category` (str, optional): Kategorie zum Filtern
+
+**Rückgabewert:** `List[Dict[str, str]]` - Liste von Prompts
+
+##### `remove_prompt(category, name)`
+
+Entfernt einen Prompt.
 
 ```python
-@dataclass
-class Entity:
-    text: str
-    label: str
-    start: int
-    end: int
-    confidence: float
+prompt_manager.remove_prompt(
+    category="response_generation",
+    name="professional_email"
+)
 ```
 
----
+**Parameter:**
+- `category` (str): Kategorie des Prompts
+- `name` (str): Name des Prompts
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `update_prompt(category, name, template)`
+
+Aktualisiert einen bestehenden Prompt.
+
+```python
+prompt_manager.update_prompt(
+    category="response_generation",
+    name="professional_email",
+    template="Aktualisierte Prompt-Vorlage: {content}"
+)
+```
+
+**Parameter:**
+- `category` (str): Kategorie des Prompts
+- `name` (str): Name des Prompts
+- `template` (str): Neue Prompt-Vorlage
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+### LLMConfig
+
+Konfiguration für LLM-Parameter.
+
+#### Attribute
+
+- `provider` (str): LLM-Provider ("ollama", "openai", "onnx")
+- `base_url` (str): Basis-URL des LLM-Servers
+- `model` (str): Modellname
+- `temperature` (float): Temperatur für Zufälligkeit
+- `api_key` (str): API-Schlüssel
+- `max_tokens` (int): Maximale Token-Anzahl
+- `timeout` (int): Timeout in Sekunden
+- `retry_attempts` (int): Wiederholungsversuche
+- `retry_delay` (float): Verzögerung zwischen Wiederholungen
+
+#### Methoden
+
+##### `to_dict()`
+
+Konvertiert die Konfiguration in ein Dictionary.
+
+```python
+config_dict = llm_config.to_dict()
+```
+
+**Rückgabewert:** `Dict[str, Any]` - Konfiguration als Dictionary
+
+##### `from_dict(data)`
+
+Erstellt eine Konfiguration aus einem Dictionary.
+
+```python
+llm_config = LLMConfig.from_dict(config_dict)
+```
+
+**Parameter:**
+- `data` (Dict[str, Any]): Konfigurationsdaten
+
+**Rückgabewert:** `LLMConfig` - Konfigurationsobjekt
+
+##### `validate()`
+
+Validiert die Konfiguration.
+
+```python
+is_valid = llm_config.validate()
+```
+
+**Rückgabewert:** `bool` - True bei gültiger Konfiguration, False bei ungültiger
+
+##### `get_provider_class()`
+
+Ruft die Provider-Klasse ab.
+
+```python
+provider_class = llm_config.get_provider_class()
+```
+
+**Rückgabewert:** `Type` - Provider-Klasse
 
 ## Clustering API
 
@@ -581,1031 +1059,294 @@ class Entity:
 
 Implementiert fortschrittliche Mail-Clustering-Algorithmen.
 
-#### Klasse: `ClusteringEngine`
-
-```python
-class ClusteringEngine:
-    def __init__(self, config: ClusterConfig)
-    def cluster_mails(self, mails: List[MailItem]) -> List[Cluster]
-    def get_cluster_statistics(self) -> Dict[str, Any]
-    def find_optimal_clusters(self, mails: List[MailItem]) -> int
-    def get_topic_keywords(self, cluster_id: int, top_n: int = 10) -> List[str]
-    def export_cluster_data(self, cluster_id: int, format: str = "json") -> str
-    def load_cluster_model(self, model_path: Path) -> bool
-    def save_cluster_model(self, model_path: Path) -> bool
-    def evaluate_clustering(self, mails: List[MailItem]) -> Dict[str, float]
-```
-
-#### Verwendung
+#### Initialisierung
 
 ```python
 from src.clustering.engine import ClusteringEngine, ClusterConfig
 
-# Clustering-Engine konfigurieren
 config = ClusterConfig(
     num_clusters=10,
     subject_weight=0.3,
     body_weight=0.7,
     min_cluster_size=2,
-    max_features=1000
+    max_cluster_size=100,
+    algorithm="kmeans"
 )
 
 engine = ClusteringEngine(config)
+```
 
-# Clustering durchführen
+#### Methoden
+
+##### `cluster_mails(mails)`
+
+Führt Clustering auf Mails durch.
+
+```python
 clusters = engine.cluster_mails(mails)
-
-# Statistiken abrufen
-stats = engine.get_cluster_statistics()
-print(f"Anzahl Cluster: {stats['num_clusters']}")
-print(f"Durchschnittliche Coherence: {stats['avg_coherence']}")
-
-# Optimale Cluster-Anzahl finden
-optimal_clusters = engine.find_optimal_clusters(mails)
-print(f"Optimale Cluster-Anzahl: {optimal_clusters}")
-
-# Schlüsselwörter pro Cluster abrufen
-for cluster_id in range(len(clusters)):
-    keywords = engine.get_topic_keywords(cluster_id, top_n=5)
-    print(f"Cluster {cluster_id}: {keywords}")
-
-# Clustering-Evaluierung
-evaluation = engine.evaluate_clustering(mails)
-print(f"Silhouette Score: {evaluation['silhouette_score']}")
-print(f"Coherence Score: {evaluation['coherence_score']}")
 ```
 
-### Cluster-Modelle
-
-#### Cluster
-
-```python
-@dataclass
-class Cluster:
-    cluster_id: int
-    mails: List[MailItem]
-    centroid: Optional[Dict[str, float]] = None
-    keywords: List[str] = field(default_factory=list)
-    coherence_score: float = 0.0
-    size: int = 0
-```
-
-#### ClusterConfig
-
-```python
-@dataclass
-class ClusterConfig:
-    num_clusters: int = 10
-    subject_weight: float = 0.3
-    body_weight: float = 0.7
-    min_cluster_size: int = 2
-    max_features: int = 1000
-    algorithm: str = "lda"  # "lda", "kmeans"
-    random_state: int = 42
-```
-
----
-
-## Storage API
-
-### StorageManager
-
-Verwaltung von Speicheroperationen.
-
-#### Klasse: `StorageManager`
-
-```python
-class StorageManager:
-    def __init__(self, config: StorageConfig)
-    def save_mail(self, mail: MailItem) -> bool
-    def load_mail(self, mail_id: str) -> Optional[MailItem]
-    def save_mails(self, mails: List[MailItem]) -> bool
-    def load_mails(self, criteria: Optional[Dict[str, Any]] = None) -> List[MailItem]
-    def delete_mail(self, mail_id: str) -> bool
-    def save_cluster_data(self, clusters: List[Cluster]) -> bool
-    def load_cluster_data(self) -> Optional[List[Cluster]]
-    def save_config(self, config: Dict[str, Any]) -> bool
-    def load_config(self) -> Optional[Dict[str, Any]]
-    def backup_data(self, backup_path: Path) -> bool
-    def restore_data(self, backup_path: Path) -> bool
-    def get_storage_info(self) -> Dict[str, Any]
-    def cleanup_old_data(self, days: int = 30) -> int
-```
-
-#### Verwendung
-
-```python
-from src.storage.manager import StorageManager, StorageConfig
-
-# StorageManager konfigurieren
-config = StorageConfig(
-    base_path=Path("/path/to/storage"),
-    cluster_dir="cluster_data",
-    config_dir="config",
-    credential_dir="credentials"
-)
-
-storage = StorageManager(config)
-
-# Mail speichern
-success = storage.save_mail(mail)
-print(f"Mail gespeichert: {success}")
-
-# Mehrere Mails speichern
-success = storage.save_mails(mails)
-print(f"Mails gespeichert: {success}")
-
-# Mails laden
-loaded_mails = storage.load_mails({"date_from": "2024-01-01"})
-
-# Cluster-Daten speichern
-storage.save_cluster_data(clusters)
-
-# Backup erstellen
-backup_path = Path("/path/to/backup")
-success = storage.backup_data(backup_path)
-print(f"Backup erstellt: {success}")
-
-# Daten aufräumen
-deleted_count = storage.cleanup_old_data(days=30)
-print(f"Gelöschte alte Einträge: {deleted_count}")
-```
-
-### CredentialManager
-
-Sichere Speicherung von Zugangsdaten.
-
-#### Klasse: `CredentialManager`
-
-```python
-class CredentialManager:
-    def __init__(self, storage_path: Path)
-    def save_credential(self, credential: CredentialData) -> bool
-    def get_credential(self, email: str) -> Optional[CredentialData]
-    def delete_credential(self, email: str) -> bool
-    def list_credentials(self) -> List[str]
-    def encrypt_credential(self, credential: CredentialData) -> str
-    def decrypt_credential(self, encrypted_data: str) -> Optional[CredentialData]
-    def validate_credential(self, credential: CredentialData) -> bool
-```
-
-#### Verwendung
-
-```python
-from src.storage.credentials import CredentialManager, CredentialData
-
-# CredentialManager initialisieren
-credential_manager = CredentialManager(Path("/path/to/credentials"))
-
-# Credential speichern
-credential = CredentialData(
-    email="user@company.com",
-    password="password",
-    domain="company.com"
-)
-success = credential_manager.save_credential(credential)
-print(f"Credential gespeichert: {success}")
-
-# Credential abrufen
-loaded_credential = credential_manager.get_credential("user@company.com")
-if loaded_credential:
-    print(f"Email: {loaded_credential.email}")
-
-# Credential löschen
-success = credential_manager.delete_credential("user@company.com")
-print(f"Credential gelöscht: {success}")
-
-# Alle Credentials auflisten
-emails = credential_manager.list_credentials()
-print(f"Verfügbare Emails: {emails}")
-```
-
-### Storage-Modelle
-
-#### StorageConfig
-
-```python
-@dataclass
-class StorageConfig:
-    base_path: Path
-    cluster_dir: str = "cluster_data"
-    config_dir: str = "config"
-    credential_dir: str = "credentials"
-    cache_dir: str = "cache"
-    backup_dir: str = "backups"
-    encryption_key: Optional[str] = None
-```
-
-#### CredentialData
-
-```python
-@dataclass
-class CredentialData:
-    email: str
-    password: str
-    domain: Optional[str] = None
-    created_at: datetime = field(default_factory=datetime.now)
-    last_used: Optional[datetime] = None
-```
-
----
-
-## Plugin API
-
-### BasePlugin
-
-Basisklasse für alle Plugins.
-
-#### Klasse: `BasePlugin`
-
-```python
-class BasePlugin(ABC):
-    def __init__(self, config: Optional[Dict[str, Any]] = None)
-    @abstractmethod
-    def initialize(self) -> bool
-    @abstractmethod
-    def execute(self, *args, **kwargs) -> Any
-    def cleanup(self) -> None
-    def get_info(self) -> PluginInfo
-    def get_config_schema(self) -> Dict[str, Any]
-    def validate_config(self, config: Dict[str, Any]) -> bool
-```
-
-#### Verwendung
-
-```python
-from src.core.plugin_manager import BasePlugin, PluginInfo
-
-class MyPlugin(BasePlugin):
-    def __init__(self, config: Optional[Dict[str, Any]] = None):
-        super().__init__(config)
-        self.enabled = True
-    
-    def initialize(self) -> bool:
-        print("Plugin initialisiert")
-        return True
-    
-    def execute(self, *args, **kwargs) -> Any:
-        # Plugin-Logik hier
-        return {"result": "success"}
-    
-    def get_info(self) -> PluginInfo:
-        return PluginInfo(
-            name="MyPlugin",
-            version="1.0.0",
-            description="Mein Plugin",
-            author="Mein Name"
-        )
-```
-
-### PluginManager
-
-Verwaltung von Plugins.
-
-#### Klasse: `PluginManager`
-
-```python
-class PluginManager:
-    def __init__(self, plugin_dir: Optional[Path] = None)
-    def _load_plugins(self) -> None
-    def _load_plugin_from_file(self, plugin_file: Path) -> None
-    def register_hook(self, hook_name: str, callback: Callable) -> None
-    def execute_hook(self, hook_name: str, *args, **kwargs) -> List[Any]
-    def get_plugin(self, name: str) -> Optional[BasePlugin]
-    def get_plugins(self) -> Dict[str, BasePlugin]
-    def enable_plugin(self, name: str) -> bool
-    def disable_plugin(self, name: str) -> bool
-    def reload_plugin(self, name: str) -> bool
-    def get_plugin_info(self, name: str) -> Optional[PluginInfo]
-    def list_plugins(self) -> List[Dict[str, Any]]
-    def cleanup(self) -> None
-```
-
-#### Verwendung
-
-```python
-from src.core.plugin_manager import PluginManager
-
-# PluginManager initialisieren
-plugin_manager = PluginManager(Path("src/plugins"))
-
-# Plugins auflisten
-plugins = plugin_manager.list_plugins()
-for plugin in plugins:
-    print(f"{plugin['name']}: {plugin['description']}")
-
-# Plugin abrufen
-plugin = plugin_manager.get_plugin("MailAnalyzer")
-if plugin:
-    result = plugin.execute(mail_data)
-    print(f"Plugin-Ergebnis: {result}")
-
-# Hook registrieren
-def on_new_mail_handler(mail_data):
-    print(f"Neue Mail: {mail_data['subject']}")
-
-plugin_manager.register_hook("on_new_mail", on_new_mail_handler)
-
-# Hook ausführen
-mail_data = {"subject": "Testmail", "body": "Testinhalt"}
-results = plugin_manager.execute_hook("on_new_mail", mail_data)
-```
-
-### Plugin-Modelle
-
-#### PluginInfo
-
-```python
-@dataclass
-class PluginInfo:
-    name: str
-    version: str
-    description: str
-    author: str
-    dependencies: List[str] = field(default_factory=list)
-    entry_point: Optional[str] = None
-    config_schema: Optional[Dict[str, Any]] = None
-    enabled: bool = True
-    priority: int = 0
-```
-
-#### PluginConfig
-
-```python
-@dataclass
-class PluginConfig:
-    enabled: bool = True
-    settings: Dict[str, Any] = field(default_factory=dict)
-    priority: int = 0
-```
-
-### Plugin-Typen
-
-#### MailProcessorPlugin
-
-```python
-class MailProcessorPlugin(BasePlugin):
-    @abstractmethod
-    def process_mail(self, mail_data: Dict[str, Any]) -> Dict[str, Any]
-```
-
-#### NotificationPlugin
-
-```python
-class NotificationPlugin(BasePlugin):
-    def get_notification_channels(self) -> List[str]
-    def send_notification(self, message: str, **kwargs) -> bool
-```
-
-#### Hook-Methoden
-
-Plugins können Hook-Methoden implementieren:
-
-```python
-class MyPlugin(BasePlugin):
-    def on_new_mail(self, mail_data: Dict[str, Any]) -> None:
-        # Wird aufgerufen, wenn eine neue Mail eintrifft
-        pass
-    
-    def on_mail_processed(self, mail_data: Dict[str, Any]) -> None:
-        # Wird aufgerufen, wenn eine Mail verarbeitet wurde
-        pass
-    
-    def on_error(self, error_message: str, **kwargs) -> None:
-        # Wird bei Fehlern aufgerufen
-        pass
-```
-
----
-
-## Frontend API
-
-### MailHelperApp
-
-Hauptanwendung mit allen UI-Komponenten.
-
-#### Klasse: `MailHelperApp`
-
-```python
-class MailHelperApp:
-    def __init__(self, config: Optional[Config] = None)
-    def launch(self, share: bool = False, server_name: str = "0.0.0.0",
-               server_port: int = 7860) -> None
-    def create_interface(self) -> gr.Blocks
-    def update_interface(self) -> None
-    def get_interface_info(self) -> Dict[str, Any]
-    def shutdown(self) -> None
-```
-
-#### Verwendung
-
-```python
-from src.frontend.app import MailHelperApp
-
-# App initialisieren
-app = MailHelperApp()
-
-# App starten
-app.launch(
-    share=False,
-    server_name="localhost",
-    server_port=7860
-)
-```
-
-### PluginInterface
-
-Management-Oberfläche für Plugins.
-
-#### Klasse: `PluginInterface`
-
-```python
-class PluginInterface:
-    def __init__(self, plugin_manager: PluginManager)
-    def get_plugin_list(self) -> List[Dict[str, Any]]
-    def get_plugin_details(self, plugin_name: str) -> Dict[str, Any]
-    def enable_plugin(self, plugin_name: str) -> bool
-    def disable_plugin(self, plugin_name: str) -> bool
-    def install_plugin(self, plugin_file: str, config: str = "{}") -> Dict[str, Any]
-    def uninstall_plugin(self, plugin_name: str) -> Dict[str, Any]
-    def update_plugin_config(self, plugin_name: str, config: str) -> Dict[str, Any]
-    def discover_plugins(self) -> List[str]
-    def get_plugin_hooks(self, plugin_name: str) -> List[str]
-    def execute_plugin_hook(self, hook_name: str, *args, **kwargs) -> List[Any]
-```
-
-#### Verwendung
-
-```python
-from src.frontend.plugin_interface import PluginInterface, create_plugin_interface
-
-# PluginInterface initialisieren
-plugin_interface = PluginInterface(plugin_manager)
-
-# Plugin-Liste abrufen
-plugin_list = plugin_interface.get_plugin_list()
-for plugin in plugin_list:
-    print(f"{plugin['name']}: {plugin['enabled']}")
-
-# Plugin-Details abrufen
-details = plugin_interface.get_plugin_details("MailAnalyzer")
-print(f"Beschreibung: {details['description']}")
-
-# Plugin konfigurieren
-config_json = '{"keywords": ["angebot", "rechnung"], "min_confidence": 0.7}'
-result = plugin_interface.update_plugin_config("MailAnalyzer", config_json)
-print(f"Konfiguration aktualisiert: {result['success']}")
-```
-
-### ResponseSuggestionEngine
-
-Generiert Antwortvorschläge.
-
-#### Klasse: `ResponseSuggestionEngine`
-
-```python
-class ResponseSuggestionEngine:
-    def __init__(self, llm_client: LLMClient, prompt_manager: PromptManager)
-    def generate_suggestions(self, mail: MailItem, context: Dict[str, Any] = None) -> List[ResponseSuggestion]
-    def get_suggestion_confidence(self, suggestion: ResponseSuggestion) -> float
-    def refine_suggestion(self, suggestion: ResponseSuggestion, feedback: str) -> ResponseSuggestion
-    def save_suggestion_feedback(self, suggestion_id: str, feedback: str, rating: int) -> bool
-    def get_suggestion_statistics(self) -> Dict[str, Any]
-```
-
-#### Verwendung
-
-```python
-from src.frontend.response_suggestions import ResponseSuggestionEngine
-
-# Engine initialisieren
-suggestion_engine = ResponseSuggestionEngine(llm_client, prompt_manager)
-
-# Antwortvorschläge generieren
-suggestions = suggestion_engine.generate_suggestions(mail, {
-    "tone": "professional",
-    "urgency": "high"
-})
-
-for suggestion in suggestions:
-    print(f"Vorschlag: {suggestion.text}")
-    print(f"Konfidenz: {suggestion_engine.get_suggestion_confidence(suggestion):.2f}")
-
-# Statistiken abrufen
-stats = suggestion_engine.get_suggestion_statistics()
-print(f"Anzahl generierter Vorschläge: {stats['total_suggestions']}")
-```
-
-### Frontend-Modelle
-
-#### ResponseSuggestion
-
-```python
-@dataclass
-class ResponseSuggestion:
-    suggestion_id: str
-    text: str
-    confidence: float
-    tone: str
-    category: str
-    created_at: datetime
-    metadata: Dict[str, Any] = field(default_factory=dict)
-```
-
-#### InterfaceInfo
-
-```python
-@dataclass
-class InterfaceInfo:
-    theme: str
-    title: str
-    port: int
-    share: bool
-    components: List[str]
-    features: Dict[str, bool]
-```
-
-### UI-Komponenten
-
-Die Anwendung bietet verschiedene UI-Komponenten:
-
-```python
-import gradio as gr
-
-# Mail-Liste
-mail_list = gr.Dataframe(
-    headers=["Subject", "Sender", "Date", "Status"],
-    datatype=["str", "str", "str", "str"],
-    interactive=False,
-    height=400
-)
-
-# Suchfeld
-search_input = gr.Textbox(
-    label="Suche",
-    placeholder="Suchbegriff eingeben...",
-    max_lines=1
-)
-
-# Filter
-filter_dropdown = gr.Dropdown(
-    choices=["Alle", "Ungelesen", "Mit Anhängen", "Wichtig"],
-    label="Filter",
-    value="Alle"
-)
-
-# Plugin-Management
-plugin_interface = create_plugin_interface(plugin_manager)
-
-# Antwortvorschläge
-suggestion_output = gr.Textbox(
-    label="Antwortvorschläge",
-    lines=5,
-    interactive=False
-)
-```
-
----
-
-## Fehlerbehandlung
-
-### Ausnahmetypen
-
-Die Anwendung definiert spezifische Ausnahmetypen:
-
-```python
-# Basisklasse
-MailHelperException
-
-# Konfigurationsfehler
-ConfigurationError
-
-# Authentifizierungsfehler
-AuthenticationError
-
-# Exchange-Verbindungsfehler
-ExchangeConnectionError
-
-# Mail-Verarbeitungsfehler
-MailProcessingError
-
-# Clustering-Fehler
-ClusteringError
-
-# LLM-Verarbeitungsfehler
-LLMError
-
-# Speicherfehler
-StorageError
-
-# Plugin-Fehler
-PluginError
-```
-
-### Fehlerbehandlung in Code
-
-```python
-from src.core.exceptions import MailHelperException, ExchangeConnectionError
-
-try:
-    # Operation durchführen
-    mails = mail_service.get_mails(inbox)
-except ExchangeConnectionError as e:
-    print(f"Verbindungsfehler: {e}")
-    # Verbindung neu aufbauen
-    mail_service.connect()
-except MailHelperException as e:
-    print(f"Allgemeiner Fehler: {e}")
-    # Fehler protokollieren
-    logger.error(f"Fehler bei Mail-Abfrage: {e}")
-except Exception as e:
-    print(f"Unerwarteter Fehler: {e}")
-    # Allgemeine Fehlerbehandlung
-```
-
-### Logging
-
-Strukturiertes Logging mit verschiedenen Log-Leveln:
-
-```python
-import logging
-from src.core.logging_config import get_logger
-
-logger = get_logger("my_module")
-
-# Log-Level setzen
-logging.getLogger("mailhelper").setLevel(logging.DEBUG)
-
-# Log-Nachrichten
-logger.debug("Debug-Information")
-logger.info("Information")
-logger.warning("Warnung")
-logger.error("Fehler")
-logger.critical("Kritischer Fehler")
-
-# Mit Exception-Information
-try:
-    # Operation
-    pass
-except Exception as e:
-    logger.error("Fehler bei Operation", exc_info=True)
-```
-
----
-
-## Performance-Optimierung
-
-### Caching
-
-Die Anwendung implementiert mehrstufiges Caching:
-
-```python
-# Mail-Daten-Cache
-mail_service.clear_cache()
-cache_info = mail_service.get_cache_info()
-print(f"Cache-Einträge: {cache_info['entries']}")
-
-# Konfigurations-Cache
-config_manager.reset_config()
-
-# LLM-Response-Cache
-llm_client.clear_cache()
-```
-
-### Asynchrone Operationen
-
-Für langlaufende Aufgaben:
-
-```python
-import asyncio
-from src.core.mail_service import MailService
-
-async def process_mails_async():
-    mail_service = MailService(config)
-    mail_service.connect()
-    
-    # Asynchrone Mail-Verarbeitung
-    tasks = []
-    for mail in mails:
-        task = asyncio.create_task(process_single_mail(mail))
-        tasks.append(task)
-    
-    results = await asyncio.gather(*tasks)
-    return results
-
-# Asynchrone Funktion ausführen
-results = asyncio.run(process_mails_async())
-```
-
-### Batch-Verarbeitung
-
-```python
-# Batch-Verarbeitung für Mails
-batch_size = 100
-for i in range(0, len(mails), batch_size):
-    batch = mails[i:i + batch_size]
-    processed_batch = process_mail_batch(batch)
-    save_to_database(processed_batch)
-```
-
----
-
-## Sicherheit
-
-### Datenverschlüsselung
-
-```python
-from src.storage.credentials import CredentialManager
-
-# CredentialManager initialisieren
-credential_manager = CredentialManager(credential_path)
-
-# Credential verschlüsseln speichern
-credential = CredentialData(email="user@company.com", password="password")
-encrypted_data = credential_manager.encrypt_credential(credential)
-credential_manager.save_credential(credential)
-
-# Credential entschlüsseln laden
-loaded_credential = credential_manager.get_credential("user@company.com")
-```
-
-### Session-Management
-
-```python
-from src.core.security import SessionManager
-
-# Session-Manager initialisieren
-session_manager = SessionManager()
-
-# Session erstellen
-session_id = session_manager.create_session(user_id="user123")
-
-# Session validieren
-is_valid = session_manager.validate_session(session_id)
-
-# Session löschen
-session_manager.delete_session(session_id)
-```
-
-### Zugriffskontrolle
-
-```python
-from src.core.security import AccessControl
-
-# Access-Control initialisieren
-access_control = AccessControl()
-
-# Berechtigungen prüfen
-has_permission = access_control.check_permission(
-    user_id="user123",
-    resource="mails",
-    action="read"
-)
-
-# Rolle prüfen
-is_admin = access_control.is_admin(user_id="user123")
-```
-
----
-
-## Monitoring
-
-### Health Checks
-
-```python
-from src.core.monitoring import HealthChecker
-
-# Health-Checker initialisieren
-health_checker = HealthChecker()
-
-# Health-Status prüfen
-health_status = health_checker.check_all_services()
-print(f"Exchange: {health_status['exchange']}")
-print(f"LLM: {health_status['llm']}")
-print(f"Storage: {health_status['storage']}")
-```
-
-### Performance-Metriken
-
-```python
-from src.core.monitoring import MetricsCollector
-
-# Metrics-Collector initialisieren
-metrics = MetricsCollector()
-
-# Metriken sammeln
-metrics.increment_counter("mails_processed")
-metrics.observe_duration("mail_processing_time", 1.5)
-metrics.set_gauge("active_sessions", 10)
-
-# Metriken abrufen
-current_metrics = metrics.get_metrics()
-print(f"Verarbeitete Mails: {current_metrics['mails_processed']}")
-```
-
-### Logging und Monitoring
-
-```python
-import logging
-from src.core.logging_config import setup_logging
-
-# Logging konfigurieren
-setup_logging(
-    log_level="INFO",
-    log_file="mailhelper.log",
-    max_file_size=10 * 1024 * 1024,  # 10MB
-    backup_count=5
-)
-
-# Logger verwenden
-logger = logging.getLogger("mailhelper")
-logger.info("Anwendung gestartet")
-```
-
----
-
-## Beispiele und Use Cases
-
-### 1. Mail-Verarbeitungspipeline
-
-```python
-from src.core.engine import MailHelperEngine
-from src.core.mail_service import MailService, MailServiceConfig
-from src.llm.client import LLMClient, LLMConfig
-from src.clustering.engine import ClusteringEngine, ClusterConfig
-
-# Komponenten initialisieren
-engine = MailHelperEngine()
-engine.initialize_all()
-
-# Mails abrufen und verarbeiten
-mail_service = engine.storage_manager.mail_service
-llm_client = engine.llm_client
-clustering_engine = engine.clustering_engine
-
-# Ungelesene Mails abrufen
-unread_mails = mail_service.get_unread_mails(limit=50)
-
-# Mails clustern
-clusters = clustering_engine.cluster_mails(unread_mails)
-
-# Jeden Mail verarbeiten
-for cluster in clusters:
-    for mail in cluster.mails:
-        # Mail mit LLM analysieren
-        analysis = llm_client.analyze_text(mail.body, "sentiment")
-        
-        # Basierend auf Analysis Aktion durchführen
-        if analysis["sentiment"] == "negative":
-            # Automatische Antwort generieren
-            response = llm_client.generate_response(
-                mail.subject,
-                mail.body,
-                tone="empathetic"
-            )
-            # Antwort senden
-            mail_service.send_mail(
-                subject=f"Re: {mail.subject}",
-                body=response,
-                recipients=[mail.sender.email]
-            )
-```
-
-### 2. Plugin-Entwicklung
-
-```python
-from src.core.plugin_manager import MailProcessorPlugin, PluginInfo
-
-class AutoResponderPlugin(MailProcessorPlugin):
-    def __init__(self, config: Dict[str, Any] = None):
-        super().__init__(config)
-        self.response_templates = config.get("templates", {})
-    
-    def initialize(self) -> bool:
-        return True
-    
-    def get_info(self) -> PluginInfo:
-        return PluginInfo(
-            name="AutoResponder",
-            version="1.0.0",
-            description="Automatische Antworten auf Mails",
-            author="MailHelper Team"
-        )
-    
-    def process_mail(self, mail_data: Dict[str, Any]) -> Dict[str, Any]:
-        # Mail analysieren
-        subject = mail_data.get("subject", "").lower()
-        body = mail_data.get("body", "").lower()
-        
-        # Passenden Template finden
-        template = None
-        for key, response_template in self.response_templates.items():
-            if key in subject or key in body:
-                template = response_template
-                break
-        
-        if template:
-            # Antwort generieren und senden
-            response = template.format(
-                sender=mail_data.get("sender", ""),
-                subject=mail_data.get("subject", "")
-            )
-            
-            # Antwort zur Mail hinzufügen
-            mail_data["auto_response"] = response
-            mail_data["response_sent"] = True
-        
-        return mail_data
-```
-
-### 3. Custom LLM-Prompts
-
-```python
-from src.llm.prompts import PromptManager
-
-# PromptManager initialisieren
-prompt_manager = PromptManager()
-
-# Custom Prompts hinzufügen
-prompt_manager.add_prompt(
-    "response_generation",
-    "professional_email",
-    """Erstelle eine professionelle Antwort auf folgende E-Mail:
-
-Betreff: {subject}
-Absender: {sender}
-Inhalt: {content}
-
-Die Antwort sollte:
-- Formell und höflich sein
-- Alle Fragen beantworten
-- Eine klare Handlungsaufforderung enthalten
-- Maximal 150 Wörter umfassen
-"""
-)
-
-# Prompt verwenden
-prompt = prompt_manager.get_prompt(
-    "response_generation",
-    "professional_email",
-    subject="Angebit anfragen",
-    sender="kunde@firma.de",
-    content="Ich hätte gerne ein Angebot für Ihre Dienstleistungen."
-)
-
-# Mit LLM verarbeiten
-response = llm_client.generate_text(prompt)
-print(response)
-```
-
-### 4. Custom Clustering
-
-```python
-from src.clustering.engine import ClusteringEngine, ClusterConfig
-
-# Custom Clustering-Konfiguration
-config = ClusterConfig(
-    num_clusters=15,
-    subject_weight=0.5,
-    body_weight=0.5,
-    min_cluster_size=3,
-    algorithm="kmeans",
-    random_state=42
-)
-
-# Engine initialisieren
-engine = ClusteringEngine(config)
-
-# Custom Features extrahieren
-def extract_custom_features(mail):
-    features = {
-        "subject_length": len(mail.subject),
-        "body_length": len(mail.body),
-        "has_attachments": mail.has_attachments(),
-        "importance": mail.importance,
-        "keywords": extract_keywords(mail.body)
+**Parameter:**
+- `mails` (List[MailItem]): Liste von Mails
+
+**Rückgabewert:** `Dict[str, Any]` - Cluster-Ergebnisse
+
+```json
+{
+    "clusters": [
+        {
+            "id": "cluster_1",
+            "mails": [MailItem, MailItem, ...],
+            "keywords": ["angebot", "preis", "konditionen"],
+            "centroid": [0.1, 0.2, 0.3, ...],
+            "size": 15,
+            "similarity": 0.85
+        }
+    ],
+    "statistics": {
+        "total_mails": 100,
+        "total_clusters": 10,
+        "average_cluster_size": 10,
+        "silhouette_score": 0.75
     }
-    return features
-
-# Clustering mit Custom Features
-clusters = engine.cluster_mails_with_features(mails, extract_custom_features)
-
-# Ergebnisse analysieren
-for cluster in clusters:
-    print(f"Cluster {cluster.cluster_id}: {len(cluster.mails)} Mails")
-    print(f"Schlüsselwörter: {cluster.keywords}")
+}
 ```
 
----
+##### `optimize_cluster_count(mails, max_clusters=20)`
 
-## Fazit
+Optimiert die Anzahl der Cluster.
 
-Die MailHelper API bietet eine umfassende und flexible Schnittstelle für die Verwaltung und Automatisierung von Outlook-Postfächern. Mit den verschiedenen Komponenten können Entwickler:
+```python
+optimal_count = engine.optimize_cluster_count(mails, max_clusters=20)
+```
 
-- Mails effizient abrufen, verarbeiten und organisieren
-- KI-gestützte Funktionen für Mail-Analyse und Antwortgenerierung nutzen
-- Fortgeschrittene Clustering-Algorithmen zur thematischen Gruppierung einsetzen
-- Ein erweiterbares Plugin-System für individuelle Anforderungen nutzen
-- Sichere Speicherung und Verwaltung von Zugangsdaten gewährleisten
+**Parameter:**
+- `mails` (List[MailItem]): Liste von Mails
+- `max_clusters` (int): Maximale Anzahl von Clustern
 
-Die API ist modular aufgebaut, gut dokumentiert und bietet umfangreiche Fehlerbehandlung sowie Performance-Optimierungen für den produktiven Einsatz.
+**Rückgabewert:** `int` - Optimale Cluster-Anzahl
+
+##### `get_cluster_statistics()`
+
+Ruft Cluster-Statistiken ab.
+
+```python
+stats = engine.get_cluster_statistics()
+```
+
+**Rückgabewert:** `Dict[str, Any]` - Cluster-Statistiken
+
+##### `get_cluster_by_id(cluster_id)`
+
+Ruft einen Cluster per ID ab.
+
+```python
+cluster = engine.get_cluster_by_id("cluster_1")
+```
+
+**Parameter:**
+- `cluster_id` (str): Cluster-ID
+
+**Rückgabewert:** `Dict[str, Any]` - Cluster-Informationen
+
+##### `get_similar_mails(mail, threshold=0.8)`
+
+Findet ähnliche Mails.
+
+```python
+similar_mails = engine.get_similar_mails(mail, threshold=0.8)
+```
+
+**Parameter:**
+- `mail` (MailItem): Referenz-Mail
+- `threshold` (float): Ähnlichkeitsschwelle
+
+**Rückgabewert:** `List[MailItem]` - Liste ähnlicher Mails
+
+##### `export_cluster_data(cluster_id, format="json")`
+
+Exportiert Cluster-Daten.
+
+```python
+export_data = engine.export_cluster_data("cluster_1", format="json")
+```
+
+**Parameter:**
+- `cluster_id` (str): Cluster-ID
+- `format` (str): Export-Format ("json", "csv", "excel")
+
+**Rückgabewert:** `str` - Exportierte Daten
+
+##### `import_cluster_data(data)`
+
+Importiert Cluster-Daten.
+
+```python
+engine.import_cluster_data(export_data)
+```
+
+**Parameter:**
+- `data` (str): Zu importierende Daten
+
+**Rückgabewert:** `bool` - True bei Erfolg, False bei Fehler
+
+##### `clear_clusters()`
+
+Löscht alle Cluster.
+
+```python
+engine.clear_clusters()
+```
+
+**Rückgabewert:** `None`
+
+### ClusterConfig
+
+Konfiguration für Clustering-Parameter.
+
+#### Attribute
+
+- `num_clusters` (int): Anzahl der Cluster
+- `subject_weight` (float): Gewichtung des Betreffs
+- `body_weight` (float): Gewichtung des Inhalts
+- `min_cluster_size` (int): Minimale Cluster-Größe
+- `max_cluster_size` (int): Maximale Cluster-Größe
+- `algorithm` (str): Clustering-Algorithmus ("kmeans", "lda", "hierarchical")
+- `similarity_threshold` (float): Ähnlichkeitsschwelle
+- `max_features` (int): Maximale Anzahl von Features
+- `random_state` (int): Zufallszustand
+- `n_init` (int): Anzahl der Initialisierungen
+- `max_iter` (int): Maximale Iterationen
+- `tol` (float): Toleranz für Konvergenz
+
+#### Methoden
+
+##### `to_dict()`
+
+Konvertiert die Konfiguration in ein Dictionary.
+
+```python
+config_dict = cluster_config.to_dict()
+```
+
+**Rückgabewert:** `Dict[str, Any]` - Konfiguration als Dictionary
+
+##### `from_dict(data)`
+
+Erstellt eine Konfiguration aus einem Dictionary.
+
+```python
+cluster_config = ClusterConfig.from_dict(config_dict)
+```
+
+**Parameter:**
+- `data` (Dict[str, Any]): Konfigurationsdaten
+
+**Rückgabewert:** `ClusterConfig` - Konfigurationsobjekt
+
+##### `validate()`
+
+Validiert die Konfiguration.
+
+```python
+is_valid = cluster_config.validate()
+```
+
+**Rückgabewert:** `bool` - True bei gültiger Konfiguration, False bei ungültiger
+
+### Preprocessor
+
+Textvorverarbeitung für Mails.
+
+#### Initialisierung
+
+```python
+from src.clustering.preprocessing import Preprocessor
+
+preprocessor = Preprocessor()
+```
+
+#### Methoden
+
+##### `preprocess_mail(mail, subject_weight=0.3, body_weight=0.7)`
+
+Verarbeitet eine einzelne Mail.
+
+```python
+processed_mail = preprocessor.preprocess_mail(mail, subject_weight=0.3, body_weight=0.7)
+```
+
+**Parameter:**
+- `mail` (MailItem): Zu verarbeitende Mail
+- `subject_weight` (float): Gewichtung des Betreffs
+- `body_weight` (float): Gewichtung des Inhalts
+
+**Rückgabewert:** `Dict[str, Any]` - Verarbeitete Mail-Daten
+
+##### `preprocess_mails(mails, subject_weight=0.3, body_weight=0.7)`
+
+Verarbeitet eine Liste von Mails.
+
+```python
+processed_mails = preprocessor.preprocess_mails(mails, subject_weight=0.3, body_weight=0.7)
+```
+
+**Parameter:**
+- `mails` (List[MailItem]): Liste von Mails
+- `subject_weight` (float): Gewichtung des Betreffs
+- `body_weight` (float): Gewichtung des Inhalts
+
+**Rückgabewert:** `List[List[str]]` - Liste von verarbeiteten Mails
+
+##### `tokenize_text(text)`
+
+Tokenisiert Text.
+
+```python
+tokens = preprocessor.tokenize_text("Dies ist ein Test-Text.")
+```
+
+**Parameter:**
+- `text` (str): Zu tokenisierender Text
+
+**Rückgabewert:** `List[str]` - Liste von Tokens
+
+##### `remove_stopwords(tokens)`
+
+Entfernt Stop-Wörter.
+
+```python
+filtered_tokens = preprocessor.remove_stopwords(tokens)
+```
+
+**Parameter:**
+- `tokens` (List[str]): Liste von Tokens
+
+**Rückgabewert:** `List[str]` - Gefilterte Tokens
+
+##### `stem_tokens(tokens)`
+
+Führt Wortstamm-Reduktion durch.
+
+```python
+stemmed_tokens = preprocessor.stem_tokens(tokens)
+```
+
+**Parameter:**
+- `tokens` (List[str]): Liste von Tokens
+
+**Rückgabewert:** `List[str]` - Gestemmte Tokens
+
+##### `extract_keywords(text, max_keywords=10)`
+
+Extrahiert Schlüsselwörter.
+
+```python
+keywords = preprocessor.extract_keywords("Text, aus dem Schlüsselwörter extrahiert werden sollen...", max_keywords=10)
+```
+
+**Parameter:**
+- `text` (str): Text zur Schlüsselwort-Extraktion
+- `max_keywords` (int): Maximale Anzahl von Schlüsselwörtern
+
+**Rückgabewert:** `List[str]` - Liste von

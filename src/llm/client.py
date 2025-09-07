@@ -15,6 +15,7 @@ import requests
 from ..core.exceptions import LLMError, ConfigurationError
 from ..core.logging_config import get_logger
 from ..core.config import LLMConfig as CoreLLMConfig, LLMConfig
+from .providers import LLMProviderFactory
 
 logger = get_logger("llm")
 
@@ -48,35 +49,18 @@ class LLMClient:
 
     def __init__(self, config: CoreLLMConfig):
         self.config = config
-        self.client = None
+        self.provider = None
         self._initialize_client()
 
     def _initialize_client(self) -> None:
         """Initialize the LLM client"""
         try:
-            if self.config.provider == "ollama":
-                # For Ollama, we use the OpenAI client with Ollama's API
-                self.client = OpenAI(
-                    base_url=self.config.base_url,
-                    api_key=self.config.api_key
-                    or "ollama",  # Use "ollama" as fallback for Ollama
-                )
-                logger.info(
-                    f"Initialized Ollama client with model: {self.config.model}"
-                )
-            elif self.config.provider == "openai":
-                # For OpenAI, we use the official OpenAI client
-                self.client = OpenAI(
-                    api_key=self.config.api_key,
-                    base_url=self.config.base_url if self.config.base_url else None,
-                )
-                logger.info(
-                    f"Initialized OpenAI client with model: {self.config.model}"
-                )
-            else:
-                raise ConfigurationError(
-                    f"Unsupported provider: {self.config.provider}"
-                )
+            # Use provider factory to create the appropriate provider
+            self.provider = LLMProviderFactory.create_provider(self.config)
+            self.provider.initialize()
+            logger.info(
+                f"Initialized {self.config.provider} client with model: {self.config.model}"
+            )
 
         except Exception as e:
             logger.error(f"Failed to initialize LLM client: {str(e)}")
@@ -85,40 +69,16 @@ class LLMClient:
     def chat(self, messages: List[ChatMessage], **kwargs) -> str:
         """Send a chat completion request"""
         try:
-            # Convert messages to the format expected by OpenAI
-            openai_messages = [
-                {"role": msg.role, "content": msg.content} for msg in messages
-            ]
-
-            # Prepare request parameters
-            request_params = {
-                "model": self.config.model,
-                "messages": openai_messages,
-                "temperature": kwargs.get("temperature", self.config.temperature),
-                "max_tokens": kwargs.get("max_tokens", self.config.max_tokens),
-            }
-
-            # Add optional parameters if provided
-            if "top_p" in kwargs:
-                request_params["top_p"] = kwargs["top_p"]
-            if "frequency_penalty" in kwargs:
-                request_params["frequency_penalty"] = kwargs["frequency_penalty"]
-            if "presence_penalty" in kwargs:
-                request_params["presence_penalty"] = kwargs["presence_penalty"]
-
             logger.info(f"Sending chat request to {self.config.provider}")
-            logger.debug(f"Request parameters: {request_params}")
+            logger.debug(f"Request parameters: {kwargs}")
 
-            # Make the request
-            response = self.client.chat.completions.create(**request_params)
-
-            # Extract the response content
-            content = response.choices[0].message.content
+            # Use the provider to generate response
+            response = self.provider.generate_response(messages, **kwargs)
 
             logger.info(f"Received response from {self.config.provider}")
-            logger.debug(f"Response length: {len(content)} characters")
+            logger.debug(f"Response length: {len(response)} characters")
 
-            return content
+            return response
 
         except Exception as e:
             logger.error(f"Chat request failed: {str(e)}")
@@ -147,15 +107,8 @@ class LLMClient:
     def get_model_info(self) -> Dict[str, Any]:
         """Get information about the current model"""
         try:
-            # For now, return basic config info
-            # In a more advanced implementation, you could query the model directly
-            return {
-                "provider": self.config.provider,
-                "model": self.config.model,
-                "base_url": self.config.base_url,
-                "api_key_set": self.config.api_key is not None,
-                "temperature": self.config.temperature,
-            }
+            # Use provider to get model info
+            return self.provider.get_model_info()
         except Exception as e:
             logger.error(f"Failed to get model info: {str(e)}")
             return {}
@@ -167,11 +120,14 @@ class LLMClient:
     def get_client_status(self) -> Dict[str, Any]:
         """Get client status"""
         return {
-            "initialized": self.client is not None,
+            "initialized": self.provider is not None,
             "provider": self.config.provider,
             "model": self.config.model,
             "temperature": self.config.temperature,
             "api_key_set": self.config.api_key is not None,
+            "provider_available": self.provider.is_available()
+            if self.provider
+            else False,
         }
 
     def update_config(self, config: Dict[str, Any]) -> None:
@@ -196,7 +152,7 @@ class LLMClient:
     def validate_config(self) -> bool:
         """Validate current configuration"""
         try:
-            if self.config.provider not in ["ollama", "openai"]:
+            if self.config.provider not in ["ollama", "openai", "onnx"]:
                 return False
             if not self.config.model:
                 return False
@@ -214,7 +170,9 @@ class LLMClient:
 
     def get_supported_providers(self) -> List[str]:
         """Get list of supported providers"""
-        return ["ollama", "openai", "anthropic", "google"]
+        from .providers import LLMProviderFactory
+
+        return LLMProviderFactory.get_supported_providers()
 
     def set_provider(self, provider: str) -> bool:
         """Set the LLM provider"""
@@ -276,10 +234,11 @@ class LLMClient:
     def close(self) -> None:
         """Close the client connection"""
         try:
-            if self.client:
-                # The OpenAI client doesn't have an explicit close method
-                # but we can clean up resources
-                self.client = None
+            if self.provider:
+                # Clean up provider resources
+                if hasattr(self.provider, "cleanup"):
+                    self.provider.cleanup()
+                self.provider = None
                 logger.info("LLM client closed")
         except Exception as e:
             logger.error(f"Error closing LLM client: {str(e)}")

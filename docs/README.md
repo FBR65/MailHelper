@@ -2,7 +2,7 @@
 
 ## Übersicht
 
-MailHelper ist eine umfassende Lösung zur Verwaltung und Automatisierung von Outlook-Postfächern mit Exchange-Server-Integration. Die Anwendung bietet eine moderne Web-Oberfläche, intelligente Mail-Clustering, KI-gestützte Antwortgenerierung und ein erweiterbares Plugin-System.
+MailHelper ist eine umfassende Lösung zur Verwaltung und Automatisierung von Outlook-Postfächern mit Exchange-Server-Integration. Die Anwendung bietet eine moderne Web-Oberfläche, intelligente Mail-Clustering, KI-gestützte Antwortgenerierung, PST-Datei-Verarbeitung und ein erweiterbares Plugin-System.
 
 ## Architektur
 
@@ -16,12 +16,14 @@ Das Herzstück der Anwendung, das alle Komponenten koordiniert.
 - **[`Config`](src/core/config.py:110)**: Konfigurationsverwaltung mit Pydantic-Validierung
 - **[`MailService`](src/core/mail_service.py:73)**: Abstraktionsschicht für Mail-Operationen
 - **[`PluginManager`](src/core/plugin_manager.py:77)**: Plugin-Lade- und Ausführungsmanagement
+- **[`StorageManager`](src/storage/manager.py:238)**: Verwaltung von Speicheroperationen
 
 **Funktionen:**
 - Initialisierung und Lebenszyklusmanagement aller Komponenten
 - Konfigurationsverwaltung mit Validierung
 - Fehlerbehandlung und Logging
 - Statusüberwachung des Gesamtsystems
+- Sichere Speicherung von Zugangsdaten
 
 #### 2. Exchange-Integration (`src/exchange/`)
 Verantwortlich für die Kommunikation mit Exchange-Servern.
@@ -46,10 +48,12 @@ Integriert Large Language Models für intelligente Funktionen.
 - **[`LLMClient`](src/llm/client.py:45)**: OpenAI-kompatibler Client für verschiedene LLM-Provider
 - **[`PromptManager`](src/llm/prompts.py:45)**: Verwaltung von Prompts für verschiedene Szenarien
 - **[`LLMConfig`](src/llm/client.py:22)**: Konfiguration für LLM-Parameter
+- **[`ONNXClient`](src/llm/onnx/onnx_client.py)**: Lokale LLM-Inferenz mit ONNX
 
 **Unterstützte Provider:**
 - Ollama (lokal)
 - OpenAI (Cloud)
+- ONNX-Modelle (lokal)
 - Andere OpenAI-kompatible APIs
 
 **Funktionen:**
@@ -57,6 +61,7 @@ Integriert Large Language Models für intelligente Funktionen.
 - Mail-Analyse und Kategorisierung
 - Ton-Anpassung und Dringlichkeitsbewertung
 - Prompt-Vorlagen für verschiedene Szenarien
+- Lokale und Cloud-basierte Inferenz
 
 #### 4. Clustering-Engine (`src/clustering/`)
 Implementiert fortschrittliche Mail-Clustering-Algorithmen.
@@ -81,7 +86,7 @@ Implementiert fortschrittliche Mail-Clustering-Algorithmen.
 Moderne Web-Oberfläche basierend auf Gradio.
 
 **Hauptkomponenten:**
-- **[`MailHelperApp`](src/frontend/app.py:33)**: Hauptanwendung mit allen UI-Komponenten
+- **[`MailHelperApp`](src/frontend/app.py:49)**: Hauptanwendung mit allen UI-Komponenten
 - **[`PluginInterface`](src/frontend/plugin_interface.py:18)**: Management-Oberfläche für Plugins
 - **[`ResponseSuggestionEngine`](src/frontend/response_suggestions.py)**: Antwortvorschläge generieren
 
@@ -90,20 +95,23 @@ Moderne Web-Oberfläche basierend auf Gradio.
 - Echtzeit-Status-Anzeige
 - Drag-and-Drop-Unterstützung für Dateien
 - Responsive Design mit verschiedenen Themes
+- PST-Datei-Upload und -Analyse
 
 #### 6. Storage-System (`src/storage/`)
 Verantwortlich für Datenpersistenz und Credentials-Management.
 
 **Hauptkomponenten:**
-- **[`StorageManager`](src/storage/manager.py)**: Verwaltung von Speicheroperationen
+- **[`StorageManager`](src/storage/manager.py:238)**: Verwaltung von Speicheroperationen
 - **[`CredentialManager`](src/storage/credentials.py)**: Safe Storage von Zugangsdaten
-- **[`StorageConfig`](src/core/config.py:14)**: Konfiguration für Speicherpfade
+- **[`ClusterStorage`](src/storage/manager.py:50)**: Speicherung von Cluster-Daten
+- **[`CacheStorage`](src/storage/manager.py:176)**: Caching-System für temporäre Daten
 
 **Funktionen:**
 - Sichere Speicherung von Zugangsdaten
 - Cache-Management für Mail-Daten
 - Automatische Erstellung von Verzeichnisstrukturen
 - Backup- und Restore-Funktionen
+- Verschlüsselung und Kompression
 
 #### 7. Plugin-System (`src/plugins/`)
 Erweiterbares Plugin-Architektur für individuelle Anpassungen.
@@ -123,6 +131,20 @@ Erweiterbares Plugin-Architektur für individuelle Anpassungen.
 - Hook-System für Ereignisbehandlung
 - Plugin-Dependency-Management
 
+#### 8. PST-Verarbeitung (`src/pst/`)
+Verarbeitung von PST-Dateien für Import und Analyse.
+
+**Hauptkomponenten:**
+- **[`PSTReader`](src/pst/pst_reader.py)**: PST-Datei-Reader
+- **[`PSTAnalyzer`](src/pst/pst_analyzer.py)**: PST-Daten-Analysator
+
+**Funktionen:**
+- PST-Dateien lesen und parsen
+- E-Mail-Extraktion aus PST-Dateien
+- Statistische Analyse von PST-Daten
+- Suche und Filterung in PST-Daten
+- Export von PST-Analyseergebnissen
+
 ## Konfiguration
 
 ### Hauptkonfiguration (`config/default.toml`)
@@ -130,30 +152,47 @@ Erweiterbares Plugin-Architektur für individuelle Anpassungen.
 ```toml
 # Exchange-Server-Konfiguration
 [exchange]
+server = "outlook.office365.com"
+username = ""
+password = ""
+use_ssl = true
+timeout = 30
 autodiscover = true
 access_type = "delegate"
-timeout = 300
+server_url = ""
 
 # Clustering-Parameter
 [clustering]
-subject_weight = 0.3
-body_weight = 0.7
-min_cluster_size = 2
-max_features = 1000
+algorithm = "kmeans"
+n_clusters = 5
+min_cluster_size = 3
+max_cluster_size = 100
+similarity_threshold = 0.7
+enable_clustering = true
+clustering_interval = 24
+auto_clustering = true
+subject_weight = 0.4
+body_weight = 0.6
 
 # LLM-Konfiguration
 [llm]
 provider = "ollama"
 base_url = "http://localhost:11434/v1"
 model = "qwen2.5:latest"
-temperature = 0.7
+temperature = 0.5
+api_key = ""
+max_tokens = ""
 
 # Speicher-Einstellungen
 [storage]
-base_path = "%USERPROFILE%\\MailHelper\\storage"
-cluster_dir = "cluster_data"
-config_dir = "config"
-credential_dir = "credentials"
+storage_type = "file"
+storage_path = "storage"
+base_path = "storage"
+backup_enabled = true
+backup_interval = 24
+encryption_enabled = false
+compression_enabled = true
+retention_days = 30
 
 # Frontend-Einstellungen
 [frontend]
@@ -163,6 +202,14 @@ port = 7860
 share = false
 height = 800
 width = 1200
+
+# Plugin-Einstellungen
+[plugin]
+plugin_dir = "plugins"
+enabled_plugins = []
+disabled_plugins = []
+auto_load = true
+plugin_timeout = 30
 ```
 
 ### Umgebungsvariablen
@@ -178,6 +225,7 @@ width = 1200
 - Python 3.11 oder höher
 - Exchange-Server-Zugangsdaten
 - Optional: Ollama für lokale LLM-Nutzung
+- Optional: ONNX-Modelle für lokale Inferenz
 
 ### Installation
 
@@ -211,6 +259,7 @@ python main.py
 2. **Mail-Durchsuchen**: Mails in verschiedenen Ordnern anzeigen und filtern
 3. **Clustering**: Automatische Gruppierung thematisch verwandter Mails
 4. **Antwortgenerierung**: KI-gestützte Antwortvorschläge generieren
+5. **PST-Verarbeitung**: PST-Dateien hochladen und analysieren
 
 ### Erweiterte Funktionen
 
@@ -229,6 +278,12 @@ python main.py
 - Anpassung des Tons (professionell, freundlich, formell, etc.)
 - Berücksichtigung von Kontext und Dringlichkeit
 - Mehrere Antwortvorschläge mit Konfidenz-Scores
+
+#### PST-Datei-Verarbeitung
+- PST-Dateien hochladen und parsen
+- E-Mails aus PST-Dateien extrahieren
+- Statistische Analyse von PST-Daten
+- Suche und Filterung in PST-Daten
 
 ## API-Referenz
 
@@ -324,9 +379,62 @@ clusters = engine.cluster_mails(mails)
 stats = engine.get_cluster_statistics()
 ```
 
-### Plugin-Entwicklung
+#### StorageManager
 
-#### Plugin-Basisklasse
+```python
+from src.storage.manager import StorageManager, StorageConfig
+
+# Storage-Manager konfigurieren
+config = StorageConfig(
+    storage_path="storage",
+    storage_type="file"
+)
+
+storage = StorageManager(config)
+
+# Daten speichern und laden
+storage.save_json(data, Path("data.json"))
+loaded_data = storage.load_json(Path("data.json"))
+```
+
+### PST-Verarbeitung
+
+#### PSTReader
+
+```python
+from src.pst.pst_reader import PSTReader
+
+# PST-Reader initialisieren
+pst_reader = PSTReader("path/to/file.pst")
+pst_reader.open()
+
+# E-Mails laden
+emails = pst_reader.get_emails()
+
+# PST-Reader schließen
+pst_reader.close()
+```
+
+#### PSTAnalyzer
+
+```python
+from src.pst.pst_analyzer import PSTAnalyzer
+
+# PST-Analyzer initialisieren
+analyzer = PSTAnalyzer(pst_reader)
+
+# E-Mails laden
+analyzer.load_emails()
+
+# Statistiken abrufen
+stats = analyzer.get_email_statistics()
+sentiment = analyzer.get_sentiment_analysis()
+patterns = analyzer.get_email_patterns()
+```
+
+## Plugin-Entwicklung
+
+### Plugin-Basisklasse
 
 ```python
 from src.core.plugin_manager import BasePlugin, PluginInfo
@@ -349,7 +457,7 @@ class MyPlugin(BasePlugin):
         )
 ```
 
-#### Mail-Processor Plugin
+### Mail-Processor Plugin
 
 ```python
 from src.core.plugin_manager import MailProcessorPlugin
@@ -359,6 +467,17 @@ class MailAnalyzerPlugin(MailProcessorPlugin):
         # Mail-Daten verarbeiten
         mail_data["analysis"] = self.analyze(mail_data)
         return mail_data
+```
+
+### Notification Plugin
+
+```python
+from src.core.plugin_manager import NotificationPlugin
+
+class EmailNotificationPlugin(NotificationPlugin):
+    def send_notification(self, message: str, **kwargs) -> bool:
+        # Benachrichtigung senden
+        return self.send_email(message, **kwargs)
 ```
 
 ## Fehlerbehandlung
@@ -376,6 +495,7 @@ Die Anwendung definiert spezifische Ausnahmetypen für verschiedene Fehlerfälle
 - **[`LLMError`](src/core/exceptions.py:42)**: LLM-Verarbeitungsfehler
 - **[`StorageError`](src/core/exceptions.py:48)**: Speicherfehler
 - **[`PluginError`](src/core/exceptions.py)**: Plugin-Fehler
+- **[`PSTError`](src/pst/pst_analyzer.py)**: PST-Verarbeitungsfehler
 
 ### Logging
 
@@ -383,99 +503,239 @@ Die Anwendung verwendet strukturiertes Logging mit verschiedenen Log-Leveln:
 
 ```python
 import logging
-from src.core.logging_config import get_logger
+from src.core.logging_config import setup_logging, get_logger
 
+# Logging einrichten
+setup_logging()
+
+# Logger erhalten
 logger = get_logger("my_module")
 
-logger.info("Information message")
-logger.error("Error message", exc_info=True)
+# Log-Nachrichten
+logger.debug("Debug-Information")
+logger.info("Information")
+logger.warning("Warnung")
+logger.error("Fehler")
+logger.critical("Kritischer Fehler")
 ```
-
-## Performance
-
-### Caching
-
-Die Anwendung implementiert mehrstufiges Caching:
-
-- **Mail-Daten-Cache**: Zwischenspeicher für abgerufene Mails
-- **Konfigurations-Cache**: Zwischenspeicher für Konfigurationsdaten
-- **LLM-Response-Cache**: Zwischenspeicher für KI-Antworten
-
-### Optimierungen
-
-- Lazy Loading von Komponenten
-- Asynchrone Operationen für langlaufende Aufgaben
-- Datenbank-Indexierung für schnelle Suchen
-- Batch-Verarbeitung für Massenoperationen
 
 ## Sicherheit
 
 ### Datenverschlüsselung
 
-- **Credentials**: Sichere Speicherung mit Verschlüsselung
-- **Session-Management**: Sichere Sitzungsverwaltung
-- **API-Schlüssel**: Umgebungsvariablen für sensible Daten
+Die Anwendung verwendet die `cryptography`-Bibliothek für die Verschlüsselung sensibler Daten:
 
-### Zugriffskontrolle
+```python
+from cryptography.fernet import Fernet
 
-- Rollenbasierte Zugriffskontrolle (RBAC)
-- IP-Whitelisting für Admin-Funktionen
-- Rate Limiting für API-Endpunkte
+# Schlüssel generieren
+key = Fernet.generate_key()
 
-## Wartung
+# Verschlüsselung
+cipher = Fernet(key)
+encrypted_data = cipher.encrypt(b"Sensitive Daten")
 
-### Backup und Restore
-
-```bash
-# Backup erstellen
-python -m mailhelper backup
-
-# Backup wiederherstellen
-python -m mailhelper restore --backup-path /path/to/backup
+# Entschlüsselung
+decrypted_data = cipher.decrypt(encrypted_data)
 ```
 
-### Monitoring
+### Credentials-Management
 
-- Health Checks für alle Komponenten
-- Performance-Metriken
-- Fehler-Raten und Ausfallzeiten
-- Ressourcennutzung (CPU, Speicher, Netzwerk)
+Die Anwendung speichert Zugangsdaten sicher verschlüsselt:
 
-### Updates
+```python
+from src.storage.credentials import CredentialManager
+
+# Credential-Manager initialisieren
+cred_manager = CredentialManager(storage_path="credentials")
+
+# Credential hinzufügen
+cred_manager.add_credential(
+    email="user@company.com",
+    password="secure_password",
+    domain="company"
+)
+
+# Credential abrufen
+cred_info = cred_manager.get_credential_info("user@company.com")
+```
+
+## Performance-Optimierung
+
+### Caching
+
+Die Anwendung verwendet ein Caching-System für häufig genutzte Daten:
+
+```python
+from src.storage.manager import CacheStorage
+
+# Cache-Storage initialisieren
+cache = CacheStorage(storage_path="cache")
+
+# Daten im Cache speichern
+cache.save_cache("mails", mails_data, ttl=3600)  # 1 Stunde
+
+# Daten aus dem Cache laden
+cached_mails = cache.load_cache("mails")
+
+# Cache leeren
+cache.clear_cache()
+```
+
+### Asynchrone Verarbeitung
+
+Die Anwendung unterstützt asynchrone Verarbeitung für bessere Performance:
+
+```python
+import asyncio
+from src.core.mail_service import MailService
+
+async def process_mails_async():
+    mail_service = MailService(config)
+    
+    # Asynchron Mails abrufen
+    mails = await mail_service.get_mails_async(inbox)
+    
+    # Asynchron Mails verarbeiten
+    processed_mails = await mail_service.process_mails_async(mails)
+    
+    return processed_mails
+```
+
+## Testing
+
+### Tests ausführen
 
 ```bash
-# Anwendung aktualisieren
-pip install --upgrade mailhelper
+# Alle Tests ausführen
+pytest
 
-# Plugins aktualisieren
-python -m mailhelper update-plugins
+# Tests mit Coverage
+pytest --cov=src
+
+# Bestimmte Test-Datei
+pytest tests/test_core_engine.py
+
+# Tests mit Verbose-Modus
+pytest -v
+```
+
+### Test-Konfiguration
+
+Die Anwendung verwendet `pytest` für das Testing:
+
+```python
+# tests/test_core_engine.py
+import pytest
+from src.core.engine import MailHelperEngine
+
+def test_engine_initialization():
+    engine = MailHelperEngine()
+    assert engine is not None
+    assert engine.get_status() == "initialized"
+```
+
+## Deployment
+
+### Docker-Deployment
+
+```dockerfile
+FROM python:3.11-slim
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY . .
+EXPOSE 7860
+
+CMD ["python", "main.py"]
+```
+
+### Production-Setup
+
+1. **Abhängigkeiten installieren**:
+```bash
+pip install -r requirements.txt
+```
+
+2. **Konfiguration anpassen**:
+```bash
+cp config/default.toml config/production.toml
+# config/production.toml anpassen
+```
+
+3. **SSL-Zertifikat einrichten**:
+```bash
+# SSL-Zertifikat konfigurieren
+```
+
+4. **Reverse-Proxy einrichten**:
+```nginx
+# nginx-Konfiguration
+server {
+    listen 80;
+    server_name mailhelper.example.com;
+    return 301 https://$server_name$request_uri;
+}
+```
+
+5. **Dienst als Systemd-Service einrichten**:
+```ini
+# /etc/systemd/system/mailhelper.service
+[Unit]
+Description=MailHelper Service
+After=network.target
+
+[Service]
+Type=simple
+User=mailhelper
+WorkingDirectory=/opt/mailhelper
+ExecStart=/opt/mailhelper/venv/bin/python main.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
 ```
 
 ## Troubleshooting
 
 ### Häufige Probleme
 
-1. **Verbindungsprobleme**:
-   - Überprüfen Sie die Exchange-Server-Zugangsdaten
-   - Netzwerkverbindung prüfen
-   - Firewall-Einstellungen überprüfen
+1. **Exchange-Verbindung fehlschlägt**:
+   - Überprüfen Sie die Zugangsdaten
+   - Stellen Sie sicher, dass der Exchange-Server erreichbar ist
+   - Überprüfen Sie die Netzwerkverbindung
 
-2. **LLM-Fehler**:
-   - LLM-Server-Verbindung prüfen
-   - API-Schlüssel validieren
-   - Modell-Verfügbarkeit überprüfen
+2. **LLM-Verbindung fehlschlägt**:
+   - Überprüfen Sie die LLM-Konfiguration
+   - Stellen Sie sicher, dass der LLM-Server erreichbar ist
+   - Überprüfen Sie die API-Schlüssel
 
-3. **Clustering-Probleme**:
-   - Ausreichend Mails für Clustering vorhanden
-   - Speicherplatz prüfen
-   - Parameter optimieren
+3. **Clustering funktioniert nicht**:
+   - Überprüfen Sie die Anzahl der verfügbaren Mails
+   - Passen Sie die Clustering-Parameter an
+   - Überprüfen Sie die Speicherplatzverfügbarkeit
+
+4. **Plugin-Laden fehlschlägt**:
+   - Überprüfen Sie die Plugin-Syntax
+   - Stellen Sie sicher, dass alle Plugin-Abhängigkeiten installiert sind
+   - Überprüfen Sie die Plugin-Konfiguration
 
 ### Debug-Modus
 
-```bash
-MAILHELPER_LOG_LEVEL=DEBUG python main.py
+Aktivieren Sie den Debug-Modus für detaillierte Logging-Informationen:
+
+```python
+import logging
+logging.basicConfig(level=logging.DEBUG)
+
+# Oder in der Konfiguration
+[logging]
+level = "DEBUG"
 ```
 
 ## Lizenz
 
-Dieses Projekt ist unter der AGPLv3-Lizenz lizenziert. Siehe die LICENSE-Datei für weitere Informationen.
+Dieses Projekt ist unter der AGPLv3-Lizenz lizenziert. Siehe die [LICENSE](../LICENSE)-Datei für weitere Informationen.
+

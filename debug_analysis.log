@@ -1,9 +1,0 @@
-2025-09-07 00:47:42,286 - __main__ - INFO - Starte Debug-Analyse...
-2025-09-07 00:47:42,286 - __main__ - INFO - === Analyse der Konfigurationsprobleme ===
-2025-09-07 00:47:42,439 - __main__ - INFO - Frontend theme default: monochrome
-2025-09-07 00:47:42,439 - __main__ - INFO - Clustering subject_weight default: 0.3
-2025-09-07 00:47:42,439 - __main__ - INFO - LLM provider default: ollama
-2025-09-07 00:47:42,439 - __main__ - INFO - Loaded config theme: monochrome
-2025-09-07 00:47:42,439 - __main__ - INFO - Loaded config subject_weight: 0.4
-2025-09-07 00:47:42,439 - __main__ - INFO - Loaded config provider: ollama
-2025-09-07 00:47:42,443 - __main__ - INFO - === Analyse der Plugin-Manager-Probleme ===

@@ -22,14 +22,16 @@ MailHelper ist eine moderne Anwendung zur Verwaltung von E-Mails mit folgenden K
 - **Mail-Clustering**: Intelligente Gruppierung von thematisch ähnlichen Mails
 - **Benachrichtigungen**: Automatische Benachrichtigungen bei wichtigen Mails
 - **Plugin-Architektur**: Erweiterbar durch individuelle Plugins
+- **PST-Datei-Verarbeitung**: Analyse und Import von PST-Dateien
 
 ### Technische Highlights
 
 - **Modulare Architektur**: Trennung von Kernfunktionalität und Erweiterungen
-- **Multi-LLM-Unterstützung**: Unterstützung für verschiedene LLM-Provider (Ollama, OpenAI, etc.)
+- **Multi-LLM-Unterstützung**: Unterstützung für verschiedene LLM-Provider (Ollama, OpenAI, ONNX)
 - **Asynchrone Verarbeitung**: Effiziente Verarbeitung großer Mail-Mengen
 - **Caching-System**: Intelligentes Caching für verbesserte Performance
 - **Sicherheit**: Verschlüsselung und sichere Speicherung von Daten
+- **Export/Import**: Datenexport und -import für Backup und Migration
 
 ## Installation
 
@@ -89,6 +91,11 @@ Für eine detaillierte Installations- und Konfigurationsanleitung siehe [INSTALL
    - Einstellungen anpassen
    - Generierte Antwort prüfen
 
+6. **PST-Dateien verarbeiten**:
+   - Zum Tab "PST-Datei" wechseln
+   - PST-Datei hochladen
+   - Analyse durchführen oder Suche starten
+
 ## Projektstruktur
 
 ```
@@ -98,10 +105,13 @@ mailhelper/
 │   │   ├── engine.py       # Haupt-Engine
 │   │   ├── plugin_manager.py # Plugin-Management
 │   │   ├── mail_service.py # Mail-Dienst
-│   │   └── config.py      # Konfigurationsverwaltung
+│   │   ├── config.py      # Konfigurationsverwaltung
+│   │   └── exceptions.py  # Ausnahmeklassen
 │   ├── llm/               # LLM-Integration
 │   │   ├── client.py      # LLM-Client
-│   │   └── prompts.py     # Prompt-Management
+│   │   ├── prompts.py     # Prompt-Management
+│   │   ├── providers.py   # LLM-Provider
+│   │   └── onnx/          # ONNX-Modelle
 │   ├── exchange/          # Exchange-Integration
 │   │   ├── connector.py   # Exchange-Connector
 │   │   └── models.py      # Mail-Modelle
@@ -115,7 +125,11 @@ mailhelper/
 │   │   ├── app.py         # Hauptanwendung
 │   │   ├── components.py  # UI-Komponenten
 │   │   └── plugin_interface.py # Plugin-Interface
-│   └── plugins/           # Plugin-Verzeichnis
+│   ├── plugins/           # Plugin-Verzeichnis
+│   ├── pst/               # PST-Verarbeitung
+│   │   ├── pst_reader.py  # PST-Reader
+│   │   └── pst_analyzer.py # PST-Analysator
+│   └── llm/onnx/          # ONNX-Modelle
 ├── config/                # Konfigurationsdateien
 │   └── default.toml      # Standardkonfiguration
 ├── docs/                 # Dokumentation
@@ -125,7 +139,8 @@ mailhelper/
 │   └── PLUGIN_DEVELOPMENT.md # Plugin-Entwicklung
 ├── tests/                # Tests
 ├── main.py              # Hauptstartdatei
-└── pyproject.toml       # Projektmetadaten
+├── pyproject.toml       # Projektmetadaten
+└── LICENSE              # AGPLv3-Lizenz
 ```
 
 ## Konfiguration
@@ -135,35 +150,71 @@ Die Anwendung wird über TOML-Konfigurationsdateien gesteuert:
 ```toml
 # Exchange-Server-Einstellungen
 [exchange]
+server = "outlook.office365.com"
+username = ""
+password = ""
+use_ssl = true
+timeout = 30
 autodiscover = true
 access_type = "delegate"
-timeout = 300
+server_url = ""
 
 # LLM-Konfiguration
 [llm]
 provider = "ollama"
 base_url = "http://localhost:11434/v1"
 model = "qwen2.5:latest"
-temperature = 0.7
+temperature = 0.5
+api_key = ""
+max_tokens = ""
 
 # Clustering-Parameter
 [clustering]
-subject_weight = 0.3
-body_weight = 0.7
-min_cluster_size = 2
+algorithm = "kmeans"
+n_clusters = 5
+min_cluster_size = 3
+max_cluster_size = 100
+similarity_threshold = 0.7
+enable_clustering = true
+clustering_interval = 24
+auto_clustering = true
+subject_weight = 0.4
+body_weight = 0.6
 
 # Speicher-Einstellungen
 [storage]
-base_path = "~/.mailhelper/storage"
-cluster_dir = "cluster_data"
-config_dir = "config"
+storage_type = "file"
+storage_path = "storage"
+base_path = "storage"
+backup_enabled = true
+backup_interval = 24
+encryption_enabled = false
+compression_enabled = true
+retention_days = 30
 
 # Frontend-Einstellungen
 [frontend]
 theme = "monochrome"
 title = "MailHelper"
 port = 7860
+share = false
+height = 800
+width = 1200
+
+# Plugin-Einstellungen
+[plugin]
+plugin_dir = "plugins"
+enabled_plugins = []
+disabled_plugins = []
+auto_load = true
+plugin_timeout = 30
 ```
+
+### Umgebungsvariablen
+
+- `OPENAI_API_KEY`: API-Schlüssel für OpenAI (falls verwendet)
+- `MAILHELPER_CONFIG_PATH`: Pfad zur Konfigurationsdatei
+- `MAILHELPER_LOG_LEVEL`: Log-Level (DEBUG, INFO, WARNING, ERROR)
 
 ## Plugin-Entwicklung
 
@@ -275,6 +326,29 @@ prompt = prompt_manager.get_prompt(
 )
 ```
 
+### 4. PST-Datei-Analyse
+
+```python
+from src.pst.pst_reader import PSTReader
+from src.pst.pst_analyzer import PSTAnalyzer
+
+# PST-Datei laden
+pst_reader = PSTReader("path/to/file.pst")
+pst_reader.open()
+
+# PST analysieren
+analyzer = PSTAnalyzer(pst_reader)
+analyzer.load_emails()
+
+# Statistiken abrufen
+stats = analyzer.get_email_statistics()
+sentiment = analyzer.get_sentiment_analysis()
+patterns = analyzer.get_email_patterns()
+
+print(f"Anzahl Mails: {stats['total_emails']}")
+print(f"Sentiment: {sentiment['percentages']}")
+```
+
 ## Abhängigkeiten
 
 ### Hauptabhängigkeiten
@@ -286,6 +360,9 @@ prompt = prompt_manager.get_prompt(
 - **cryptography>=41.0.0**: Verschlüsselung
 - **pydantic>=2.0.0**: Datenvalidierung
 - **tomli>=2.0.0**: TOML-Konfiguration
+- **transformers>=4.35.0**: NLP-Modelle
+- **onnxruntime>=1.16.0**: ONNX-Inferenz
+- **libpff-python>=20231205**: PST-Datei-Verarbeitung
 
 ### Entwicklungsumgebung
 
@@ -293,10 +370,11 @@ prompt = prompt_manager.get_prompt(
 - **black>=23.0.0**: Code-Formatierung
 - **isort>=5.0.0**: Import-Organisation
 - **mypy>=1.0.0**: Typ-Prüfung
+- **pre-commit>=3.0.0**: Pre-commit-Hooks
 
 ## Lizenz
 
-Dieses Projekt ist unter der AGPLv3-Lizenz lizenziert. Siehe die [LICENSE](LICENSE)-Datei für weitere Informationen.
+Dieses Projekt ist unter der [AGPLv3-Lizenz](LICENSE) lizenziert.
 
 ## Support
 
@@ -307,7 +385,6 @@ Dieses Projekt ist unter der AGPLv3-Lizenz lizenziert. Siehe die [LICENSE](LICEN
 - **Installationsanleitung**: [docs/INSTALL.md](docs/INSTALL.md)
 - **Plugin-Entwicklung**: [docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)
 
-
 ### Open-Source-Bibliotheken
 
 MailHelper basiert auf folgenden großartigen Open-Source-Bibliotheken:
@@ -316,4 +393,6 @@ MailHelper basiert auf folgenden großartigen Open-Source-Bibliotheken:
 - [gensim](https://radimrehurek.com/gensim/) - Natural Language Processing
 - [gradio](https://github.com/gradio-app/gradio) - Web-Interface
 - [openai-python](https://github.com/openai/openai-python) - LLM-Integration
+- [transformers](https://github.com/huggingface/transformers) - NLP-Modelle
+- [libpff-python](https://github.com/libyal/libpff-python) - PST-Datei-Verarbeitung
 

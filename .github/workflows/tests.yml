@@ -28,7 +28,7 @@ jobs:
         python-version: ${{ matrix.python-version }}
 
     - name: Cache pip packages
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: ~/.cache/pip
         key: ${{ runner.os }}-pip-${{ hashFiles('**/pyproject.toml') }}
@@ -58,7 +58,7 @@ jobs:
 
     - name: Upload coverage to Codecov
       if: matrix.test-type == 'unit'
-      uses: codecov/codecov-action@v3
+      uses: codecov/codecov-action@v4
       with:
         file: ./coverage.xml
         flags: unittests
@@ -66,7 +66,7 @@ jobs:
         fail_ci_if_error: true
 
     - name: Upload test results
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       if: always()
       with:
         name: test-results-${{ matrix.os }}-${{ matrix.python-version }}-${{ matrix.test-type }}
@@ -100,7 +100,7 @@ jobs:
         pytest tests/ -m performance --benchmark-only --benchmark-json=benchmark-results.json -v
 
     - name: Upload benchmark results
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: benchmark-results-${{ matrix.python-version }}
         path: benchmark-results.json
@@ -135,7 +135,7 @@ jobs:
         semgrep --config=auto --json --output=semgrep-report.json src/
 
     - name: Upload security reports
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: security-reports
         path: |
@@ -165,7 +165,7 @@ jobs:
         pip-licenses --allow-only="MIT" --allow-only="Apache-2.0" --allow-only="BSD" --allow-only="PSF" --allow-only="CC0-1.0" --allow-only="Public Domain" --json --output=licenses-report.json
 
     - name: Upload license report
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: license-report
         path: licenses-report.json
@@ -193,7 +193,7 @@ jobs:
         make html
 
     - name: Upload documentation
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: documentation
         path: docs/_build/html/
@@ -237,7 +237,7 @@ jobs:
 
     steps:
     - name: Download all artifacts
-      uses: actions/download-artifact@v3
+      uses: actions/download-artifact@v4
 
     - name: Generate test report
       run: |
@@ -269,7 +269,7 @@ jobs:
         echo "Code quality checks passed" >> test-reports/README.md
 
     - name: Upload test report
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: test-report
         path: test-reports/
@@ -281,13 +281,13 @@ jobs:
 
     steps:
     - name: Download test report
-      uses: actions/download-artifact@v3
+      uses: actions/download-artifact@v4
       with:
         name: test-report
 
     - name: Notify on failure
       if: needs.test-report.result == 'failure'
-      uses: 8398a7/action-slack@v3
+      uses: 8398a7/action-slack@v4
       with:
         status: failure
         fields: repo,message,commit,author,action,eventName,ref,workflow

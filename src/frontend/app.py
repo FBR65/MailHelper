@@ -38,6 +38,8 @@ from ..core.plugin_manager import PluginManager
 from ..frontend.plugin_interface import create_plugin_interface
 from ..frontend.response_suggestions import ResponseSuggestionEngine, SuggestionConfig
 from ..core.logging_config import setup_logging, get_logger, get_log_info
+from ..pst.pst_reader import PSTReader
+from ..pst.pst_analyzer import PSTAnalyzer
 
 # Setup logging
 setup_logging()
@@ -66,6 +68,8 @@ class MailHelperApp:
         self.response_suggestion_engine = None
         self.plugin_manager = None
         self.selected_mail = None
+        self.pst_reader = None
+        self.pst_analyzer = None
 
     def launch(self, **kwargs):
         """Launch the Gradio interface"""
@@ -186,6 +190,10 @@ class MailHelperApp:
                 # Mail browsing tab
                 with gr.Tab("📂 Mail-Durchsuchen"):
                     self._create_mail_browsing_tab()
+
+                # PST file tab
+                with gr.Tab("📁 PST-Datei"):
+                    self._create_pst_tab()
 
                 # Clustering tab
                 with gr.Tab("🔗 Mail-Clustering"):
@@ -501,6 +509,8 @@ class MailHelperApp:
                 "response_suggestion_engine": self.response_suggestion_engine
                 is not None,
                 "plugin_manager": self.plugin_manager is not None,
+                "pst_reader": self.pst_reader is not None,
+                "pst_analyzer": self.pst_analyzer is not None,
             },
         }
 
@@ -884,6 +894,178 @@ class MailHelperApp:
         except Exception as e:
             logger.error(f"Failed to clear cache: {str(e)}")
             return f"Fehler beim Leeren des Cache: {str(e)}"
+
+    def _create_pst_tab(self):
+        """Create PST file management tab"""
+        with gr.Column():
+            gr.Markdown("### PST-Datei-Verarbeitung")
+
+            # PST file upload
+            with gr.Row():
+                pst_file_upload = gr.File(
+                    label="PST-Datei hochladen", file_types=[".pst"], file_count=1
+                )
+                load_pst_button = gr.Button("PST-Datei laden", variant="primary")
+
+            # PST file info
+            pst_info = gr.Textbox(label="PST-Informationen", lines=3, interactive=False)
+
+            # PST file actions
+            with gr.Row():
+                analyze_pst_button = gr.Button("PST analysieren")
+                search_pst_button = gr.Button("In PST suchen")
+
+            # PST search
+            with gr.Row():
+                pst_search_input = gr.Textbox(
+                    label="Suchbegriff", placeholder="Suchbegriff eingeben..."
+                )
+                pst_search_button = gr.Button("Suchen")
+
+            # PST results
+            pst_results = gr.Dataframe(
+                headers=["Betreff", "Absender", "Datum", "Ordner"],
+                datatype=["str", "str", "str", "str"],
+                interactive=False,
+                label="Suchergebnisse",
+            )
+
+            # PST analysis results
+            pst_analysis = gr.Textbox(
+                label="Analyse-Ergebnisse", lines=10, interactive=False
+            )
+
+            # Event handlers
+            load_pst_button.click(
+                fn=self._load_pst_file, inputs=[pst_file_upload], outputs=[pst_info]
+            )
+
+            analyze_pst_button.click(
+                fn=self._analyze_pst_file, inputs=[], outputs=[pst_analysis]
+            )
+
+            search_pst_button.click(
+                fn=self._search_pst_file,
+                inputs=[pst_search_input],
+                outputs=[pst_results],
+            )
+
+            pst_search_button.click(
+                fn=self._search_pst_file,
+                inputs=[pst_search_input],
+                outputs=[pst_results],
+            )
+
+    def _load_pst_file(self, pst_file):
+        """Load PST file"""
+        try:
+            if not pst_file:
+                return "Bitte wählen Sie eine PST-Datei aus"
+
+            # Initialize PST reader
+            self.pst_reader = PSTReader(pst_file.name)
+            self.pst_reader.open()
+
+            # Get PST statistics
+            stats = self.pst_reader.get_folder_statistics()
+
+            info_text = f"PST-Datei geladen: {stats['pst_file_path']}\n"
+            info_text += (
+                f"Dateigröße: {stats['pst_file_size'] / (1024 * 1024):.2f} MB\n"
+            )
+            info_text += f"Anzahl Mails: {stats['total_emails']}\n"
+            info_text += f"Gesamtgröße: {stats['total_size'] / (1024 * 1024):.2f} MB"
+
+            return info_text
+
+        except Exception as e:
+            logger.error(f"Failed to load PST file: {str(e)}")
+            return f"Fehler beim Laden der PST-Datei: {str(e)}"
+
+    def _analyze_pst_file(self):
+        """Analyze PST file"""
+        try:
+            if not self.pst_reader:
+                return "Bitte laden Sie zuerst eine PST-Datei"
+
+            # Initialize PST analyzer
+            self.pst_analyzer = PSTAnalyzer(self.pst_reader)
+
+            # Load emails
+            self.pst_analyzer.load_emails()
+
+            # Get statistics
+            stats = self.pst_analyzer.get_email_statistics()
+
+            # Get sentiment analysis
+            sentiment = self.pst_analyzer.get_sentiment_analysis()
+
+            # Get email patterns
+            patterns = self.pst_analyzer.get_email_patterns()
+
+            analysis_text = f"### PST-Analyse\n\n"
+            analysis_text += f"**Statistik:**\n"
+            analysis_text += f"- Gesamtzahl der Mails: {stats['total_emails']}\n"
+            analysis_text += (
+                f"- Gesamtgröße: {stats['total_size'] / (1024 * 1024):.2f} MB\n"
+            )
+            analysis_text += (
+                f"- Einzigartige Absender: {stats['senders']['unique_senders']}\n"
+            )
+            analysis_text += f"- Einzigartige Empfänger: {stats['recipients']['unique_recipients']}\n\n"
+
+            analysis_text += f"**Sentiment-Analyse:**\n"
+            analysis_text += f"- Positiv: {sentiment['percentages']['positive']:.1f}%\n"
+            analysis_text += f"- Negativ: {sentiment['percentages']['negative']:.1f}%\n"
+            analysis_text += (
+                f"- Neutral: {sentiment['percentages']['neutral']:.1f}%\n\n"
+            )
+
+            analysis_text += f"**E-Mail-Muster:**\n"
+            analysis_text += f"- Durchschnittliche Länge: {patterns['length_patterns']['average_body_length']:.0f} Zeichen\n"
+            analysis_text += f"- Mails mit Anhängen: {patterns['attachment_patterns']['emails_with_attachments']}\n"
+            analysis_text += f"- Anhänge pro Mail: {patterns['attachment_patterns']['attachments_per_email']:.1f}\n\n"
+
+            # Top senders
+            analysis_text += f"**Top Absender:**\n"
+            for sender_info in stats["senders"]["top_senders"][:5]:
+                analysis_text += f"- {sender_info['sender']}: {sender_info['count']} Mails ({sender_info['percentage']:.1f}%)\n"
+
+            return analysis_text
+
+        except Exception as e:
+            logger.error(f"Failed to analyze PST file: {str(e)}")
+            return f"Fehler bei der PST-Analyse: {str(e)}"
+
+    def _search_pst_file(self, query):
+        """Search in PST file"""
+        try:
+            if not self.pst_reader:
+                return []
+
+            if not query:
+                return []
+
+            # Search emails
+            results = list(self.pst_reader.search_emails(query, limit=50))
+
+            # Format results for display
+            result_data = []
+            for email in results:
+                result_data.append(
+                    [
+                        email.subject,
+                        email.sender,
+                        email.date.strftime("%Y-%m-%d %H:%M"),
+                        email.folder_path,
+                    ]
+                )
+
+            return result_data
+
+        except Exception as e:
+            logger.error(f"Failed to search PST file: {str(e)}")
+            return []
 
 
 def main():

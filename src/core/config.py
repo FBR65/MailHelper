@@ -9,6 +9,9 @@ import tomli
 import tomli_w
 from pydantic import BaseModel, Field, field_validator
 
+# Import ONNX config with forward reference
+from ..llm.onnx.config import ONNXConfig
+
 
 class ConfigurationError(Exception):
     """Exception raised for configuration errors"""
@@ -97,11 +100,24 @@ class LLMConfig(BaseModel):
     api_key: Optional[str] = None
     max_tokens: Optional[int] = None
 
+    # ONNX-specific configuration
+    onnx: ONNXConfig = Field(default_factory=ONNXConfig)
+
     @field_validator("temperature")
     @classmethod
     def validate_temperature(cls, v):
         if not 0 <= v <= 2:
             raise ValueError("Temperature must be between 0 and 2")
+        return v
+
+    @field_validator("provider")
+    @classmethod
+    def validate_provider(cls, v):
+        """Validate LLM provider"""
+        from ..llm.providers import LLMProviderFactory
+
+        if v not in LLMProviderFactory.get_supported_providers():
+            raise ValueError(f"Unsupported provider: {v}")
         return v
 
     def validate_provider(self, provider: str) -> bool:
