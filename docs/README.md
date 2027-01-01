@@ -737,5 +737,5 @@ level = "DEBUG"
 
 ## Lizenz
 
-Dieses Projekt ist unter der AGPLv3-Lizenz lizenziert. Siehe die [LICENSE](../LICENSE)-Datei für weitere Informationen.
+Dieses Projekt ist unter der MIT-Lizenz lizenziert. Siehe die [LICENSE](../LICENSE)-Datei für weitere Informationen.
 
