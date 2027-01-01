@@ -140,7 +140,7 @@ mailhelper/
 ├── tests/                # Tests
 ├── main.py              # Hauptstartdatei
 ├── pyproject.toml       # Projektmetadaten
-└── LICENSE              # AGPLv3-Lizenz
+└── LICENSE              # MIT-Lizenz
 ```
 
 ## Konfiguration
@@ -374,7 +374,7 @@ print(f"Sentiment: {sentiment['percentages']}")
 
 ## Lizenz
 
-Dieses Projekt ist unter der [AGPLv3-Lizenz](LICENSE) lizenziert.
+Dieses Projekt ist unter der [MIT-Lizenz](LICENSE) lizenziert.
 
 ## Support
 
